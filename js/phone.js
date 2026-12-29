@@ -1,6 +1,6 @@
 // A phone: joins a room, shows whatever this player needs right now, sends what they do.
 import { GAMES } from './games/index.js';
-import { esc, toast, keepAwake, capsuleLink } from './util.js';
+import { esc, toast, keepAwake, capsuleLink, isFull, canFull, goFull } from './util.js';
 import { wait, speed } from './ui.js';
 import { medal, trophy, PLACE } from './awards.js';
 import { OPTS } from './options.js';
@@ -10,9 +10,9 @@ const store = (k, v) => { try { if (v === undefined) return JSON.parse(localStor
 export async function start(app, fb, code) {
   const id = fb.uid(), subs = []; let room = null, priv = null, me = await fb.getMe(code).catch(() => null), key = '', lastKind = '', auto = null, autoK = 0, menu = false, off = 0, face = '', joining = false, gone = false, left = false, heard = Date.now(), noteId = null, note = null, noteT = 0, sure = null, wasHost = false; // menu: false, or the page that's open
   const now = () => Date.now() + off, games = Object.fromEntries(GAMES.map(g => [g.id, g]));
-  app.innerHTML = '<main class="phone"><header><span class="me"></span><span class="timer"></span><button class="dots" aria-label="Menu">⋯</button></header><div class="body"></div><div class="dock"></div><div class="veil"></div></main>';
+  app.innerHTML = '<main class="phone"><header><span class="me"></span><span class="timer"></span><button class="full" aria-label="Full screen"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button><button class="dots" aria-label="Menu">⋯</button></header><div class="body"></div><div class="dock"></div><div class="veil"></div></main>';
   app.firstChild.addEventListener('submit', e => e.preventDefault()); // a form must never reload the page mid-game
-  const body = app.querySelector('.body'), veil = app.querySelector('.veil'), timer = app.querySelector('.timer'), meEl = app.querySelector('.me'), dots = app.querySelector('.dots');
+  const body = app.querySelector('.body'), veil = app.querySelector('.veil'), timer = app.querySelector('.timer'), meEl = app.querySelector('.me'), dots = app.querySelector('.dots'), full = app.querySelector('.full');
   const err = e => { console.error(e); toast(e.code === 'permission-denied' ? 'The TV’s database rules need publishing.' : 'Couldn’t send. Check your connection.'); };
   const cmd = (m, keep) => { if (!keep) menu = false; fb.setMe(code, { cmd: { ...m, k: room.k, id: Math.random().toString(36).slice(2) } }).catch(err); paint(); };
   const send = v => { me = { ...me, act: { k: room.k, v } }; fb.setMe(code, { act: me.act }).catch(err); if (navigator.vibrate) navigator.vibrate(15); paint(); };
@@ -29,8 +29,28 @@ export async function start(app, fb, code) {
 
   /** Tells the TV we're still here, or that this phone was locked or put away. */
   const beat = hidden => { if (room && room.players && !left && mine()) fb.setMe(code, { hb: Date.now(), hidden: !!hidden }).catch(e => console.warn(e)); };
-  const vis = () => { const h = document.visibilityState === 'hidden'; heard = Date.now(); beat(h); }, bye = () => beat(true);
+  const vis = () => { const h = document.visibilityState === 'hidden'; heard = Date.now(); beat(h); if (!h) { got = 0; look(); } }, bye = () => beat(true);
   document.addEventListener('visibilitychange', vis); addEventListener('pagehide', bye);
+  /* Updates normally arrive by themselves. If they go quiet, or the time is up and nothing changed, go and look: some phones, iPhones above all, can sit on an update until the next one comes. */
+  let got = Date.now(), looking = false, slowTill = 0;
+  function take(r) { // from either route; older news never replaces newer
+    if (r && r.v && room && room.v && r.v < room.v) return false; const same = !!(r && room && r.v && r.v === room.v); if (same) return false;
+    gone = r === null; const first = !room; room = r; heard = Date.now(); const n = r && r.note; if (n && n.id !== noteId) { noteId = n.id; if (!first) { note = n; noteT = Date.now() + 6000; menu = false; } } if (r && !n) note = null; paint(); return true;
+  }
+  const lacks = () => !!(room && room.need && room.need.includes(id) && !(priv && priv.k === room.k)), takePriv = v => { if (v && priv && v.k < priv.k) return; priv = v; if (room) paint(); };
+  async function look() {
+    if (looking || gone || document.visibilityState === 'hidden' || !fb.peek) return; looking = true;
+    try { const x = await fb.peek(code, lacks()); got = Date.now(); if (x.priv) takePriv(x.priv); if (x.room && take(x.room)) { slowTill = Date.now() + 600000; if (lacks()) got = 0; } } catch (e) { got = Date.now(); console.warn('peek', e); } looking = false;
+  }
+  function watchful() {
+    if (!room || !room.players || room.closed || left) return; const quietFor = Date.now() - got, over = room.endsAt && !room.frozen && room.phase !== 'lobby' && now() > room.endsAt + 3200;
+    if (quietFor > (lacks() ? 1200 : over || Date.now() < slowTill ? 1800 : room.phase === 'lobby' ? 9000 : fb.apple ? 2500 : 5000)) look();
+  }
+  let typed = 0; app.addEventListener('input', () => { if (Date.now() - typed > 8000) { typed = Date.now(); beat(false); } }); // busy writing counts as being here
+  const fullBtn = () => { full.style.display = isFull() || !(canFull() || /iP(hone|od)/.test(navigator.userAgent)) ? 'none' : ''; }, touch = matchMedia('(pointer: coarse)').matches;
+  let wantFull = touch && !!(me && me.name); const firstTap = () => { if (wantFull && canFull() && !isFull()) goFull(); wantFull = false; }; addEventListener('click', firstTap); // after a reload, the next tap brings it back
+  ['fullscreenchange', 'webkitfullscreenchange'].forEach(e => document.addEventListener(e, fullBtn));
+  full.onclick = () => { wantFull = false; if (canFull()) return goFull(); menu = false; note = { icon: '📲', text: 'Full screen on an iPhone', sub: 'Tap Safari’s Share button, choose “Add to Home Screen”, then open Game Night from there. It joins as a new player, so do it before the first game and leave the game here first (⋯ menu).' }; noteId = 'full'; noteT = Date.now() + 60000; veils(); };
   async function leave() { left = true; menu = false; veils(); paint(); try { await fb.removePlayer(code, id); } catch (e) { err(e); } }
 
   function join() {
@@ -38,7 +58,7 @@ export async function start(app, fb, code) {
     set('join', '<h1>Join the game</h1><form><label>Your name<input name="n" maxlength="14" autocomplete="off" value="' + esc(saved.name || '') + '"></label><p class="hint">Pick a face</p><div class="picker">' + FACES.map(f => '<button type="button" data-f="' + f + '">' + f + '</button>').join('') + '</div><button class="btn">I’m in</button></form><p class="credit">coded by <b>whathappened</b></p>', () => {
       const f = body.querySelector('form'), sel = () => body.querySelectorAll('[data-f]').forEach(b => b.classList.toggle('on', b.dataset.f === face)); sel();
       body.querySelectorAll('[data-f]').forEach(b => { b.onclick = () => { face = b.dataset.f; sel(); }; });
-      f.onsubmit = async e => { e.preventDefault(); const name = f.n.value.trim(); if (!name) return toast('What should we call you?'); store('gn_me', { name, emoji: face }); joining = true; left = false; keepAwake(); paint(); try { await fb.setMe(code, { name, emoji: face, hb: Date.now(), hidden: false }); } catch (x) { joining = false; err(x); paint(); } };
+      f.onsubmit = async e => { e.preventDefault(); const name = f.n.value.trim(); if (!name) return toast('What should we call you?'); store('gn_me', { name, emoji: face }); joining = true; left = false; keepAwake(); if (touch && canFull() && !isFull()) goFull(); paint(); try { await fb.setMe(code, { name, emoji: face, hb: Date.now(), hidden: false }); } catch (x) { joining = false; err(x); paint(); } };
     });
   }
   /** A planned night: what's been played, what's next, and a button to start it. */
@@ -67,7 +87,7 @@ export async function start(app, fb, code) {
   function paint() {
     const m = room && room.players && !room.closed && mine(); dots.style.display = m && !left && !room.closed ? '' : 'none';
     meEl.textContent = m && !left && !room.closed ? (boss() ? '👑 ' : '') + m.emoji + ' ' + m.name + (m.stars ? '  ★ ' + m.stars : '') : ''; if (m) app.querySelector('.phone').style.setProperty('--c', m.color);
-    dock();
+    dock(); fullBtn();
     if (gone) return set('gone', wait('🤔', 'No room called ' + esc(code), 'Check the code on the TV.') + '<a class="btn" href="#">Try another code</a>');
     if (room && room.theme) document.body.dataset.theme = room.theme;
     if (room && room.closed) { veils(); const w = (room.players || []).slice().sort((a, b) => b.stars - a.stars), me2 = w.find(p => p.id === id); return set('closed', wait('👋', 'The host ended the night', 'Thanks for playing!' + (me2 ? ' You finished with ' + me2.stars + ' ★.' : '')) + '<a class="btn" href="#">Join another room</a>'); }
@@ -158,14 +178,14 @@ export async function start(app, fb, code) {
   dots.onclick = () => { menu = menu ? false : 'menu'; veils(); };
   const hbt = setInterval(() => { if (document.visibilityState !== 'hidden') beat(false); }, 20000);
   const iv = setInterval(() => {
-    if (!room || !room.players || room.closed) return; if (note && Date.now() > noteT) note = null; veils();
+    if (!room || !room.players || room.closed) return; watchful(); if (note && Date.now() > noteT) note = null; veils();
     const s = room.endsAt && room.phase !== 'crown' && room.phase !== 'over' && room.phase !== 'intro' ? Math.max(0, Math.ceil((room.endsAt - (room.frozen || now())) / 1000)) : 0, t = !s || left || (room.game === 'countdown') ? '' : s > 99 ? Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') : String(s);
     if (timer.textContent !== t) { timer.textContent = t; timer.classList.toggle('hot', s <= 5); }
     if (auto && autoK === room.k && !room.frozen && now() >= room.endsAt) { const f = auto; auto = null; f(); }
   }, 150);
-  subs.push(fb.watchRoom(code, r => { gone = r === null; const first = !room; room = r; heard = Date.now(); const n = r && r.note; if (n && n.id !== noteId) { noteId = n.id; if (!first) { note = n; noteT = Date.now() + 6000; menu = false; } } if (r && !n) note = null; paint(); }, e => { console.error(e); body.innerHTML = wait('😵', 'Couldn’t connect', e.code === 'permission-denied' ? 'The database rules haven’t been published yet.' : 'Check your connection and reload.'); }));
-  subs.push(fb.watchPriv(code, v => { priv = v; if (room) paint(); }, console.error));
+  subs.push(fb.watchRoom(code, r => { got = Date.now(); take(r); }, e => { console.error(e); body.innerHTML = wait('😵', 'Couldn’t connect', e.code === 'permission-denied' ? 'The database rules haven’t been published yet.' : 'Check your connection and reload.'); }));
+  subs.push(fb.watchPriv(code, takePriv, console.error));
   fb.syncClock(code).then(o => { off = o; }).catch(e => console.warn('clock', e));
   document.addEventListener('pointerdown', keepAwake, { once: true });
-  return () => { bye(); clearInterval(iv); clearInterval(hbt); document.removeEventListener('visibilitychange', vis); removeEventListener('pagehide', bye); subs.forEach(f => f()); };
+  return () => { bye(); clearInterval(iv); clearInterval(hbt); document.removeEventListener('visibilitychange', vis); removeEventListener('pagehide', bye); removeEventListener('click', firstTap); ['fullscreenchange', 'webkitfullscreenchange'].forEach(e => document.removeEventListener(e, fullBtn)); subs.forEach(f => f()); };
 }

@@ -39,3 +39,9 @@ Paste `firestore.rules` into Firebase console > Firestore Database > Rules, then
 ## Code
 
 `js/engine.js` runs the night (players, phases, timers, scores) and has no page code. Each file in `js/games/` is one game: its rules, its TV screens and its phone screens. Questions are in `js/content/`. `js/host.js` is the TV, `js/plan.js` the game night planner, `js/phone.js` a phone, `js/fb.js` Firebase, `js/mockfb.js` demo mode. Tests play every game with pretend players: `npm test`.
+
+## Phones that lag
+
+- Phones listen for updates through Firebase. If that goes quiet, or the time is up and nothing changed, the phone fetches the room itself (`peek` in `js/fb.js`), and anything it sends that isn't confirmed in 1.5 seconds goes out a second way. iPhones look more often and use Firebase's long-polling mode.
+- The TV only stops waiting for phones that are locked, closed or gone. Someone who's just slow always gets their full time. **Skip ahead** in the menu moves on without them.
+- Full screen: the button next to ⋯, and automatically after joining on Android. iPhones only allow it from the Home Screen (Share, then Add to Home Screen).

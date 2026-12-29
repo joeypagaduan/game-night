@@ -24,6 +24,12 @@ export function keepAwake() {
   ask(); document.addEventListener('visibilitychange', ask); addEventListener('pointerdown', ask);
 }
 
+/* Full screen. iPhones only allow it for pages opened from the Home Screen; everything else can do it from a tap. */
+const root = () => document.documentElement, ask = () => root().requestFullscreen || root().webkitRequestFullscreen;
+export const isFull = () => !!(document.fullscreenElement || document.webkitFullscreenElement) || navigator.standalone === true || matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches;
+export const canFull = () => !!ask() && !/iP(hone|od)/.test(navigator.userAgent);
+export function goFull() { try { const r = ask().call(root(), { navigationUI: 'hide' }); if (r && r.catch) r.catch(() => {}); } catch (e) {} }
+
 /** Lower case, no punctuation or leading article, for comparing what people type. */
 export const norm = s => String(s || '').toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N} ]/gu, '').replace(/\s+/g, ' ').trim().replace(/^(a|an|the) /, '');
 export function lev(a, b) {

@@ -91,9 +91,9 @@ let step = 0;
 export const SOUNDS = {
   tick: (r, t) => r.wood(t, 1050, 0.75),
   key: (r, t) => r.wood(t, 1500 + Math.random() * 400, 0.4),
-  move: (r, t) => r.marimba(N.E5, t, 0.2),
-  ok: (r, t) => { r.marimba(N.G5, t, 0.28); r.marimba(N.C6, t + 0.06, 0.28); },
-  back: (r, t) => { r.marimba(N.E5, t, 0.22); r.marimba(N.C5, t + 0.06, 0.22); },
+  move: (r, t) => r.marimba(N.E5, t, 0.06), // every D-pad press, so barely there
+  ok: (r, t) => { r.marimba(N.G5, t, 0.15); r.marimba(N.C6, t + 0.06, 0.15); },
+  back: (r, t) => { r.marimba(N.E5, t, 0.12); r.marimba(N.C5, t + 0.06, 0.12); },
   ask: (r, t) => { [0, 0.32].forEach(x => { r.bell(N.A5, t + x, 0.14, 0.9); r.bell(N.E6, t + x + 0.12, 0.12, 0.9); }); },
   drop: (r, t) => { [N.G4, N.E4, N.D4].forEach((f, i) => r.marimba(f, t + i * 0.11, 0.28)); },
   join: (r, t) => { [N.G4, N.C5, N.E5, N.G5].forEach((f, i) => r.marimba(f, t + i * 0.07, 0.26)); r.bell(N.C6, t + 0.28, 0.07); },
@@ -108,7 +108,7 @@ export const SOUNDS = {
   board: (r, t) => { // the scores climb, then settle
     r.swoosh(t, 0.4, 0.1); for (let i = 0; i < 8; i++) { r.marimba(STEPS[i % 5] * (i > 4 ? 2 : 1) / 2, t + 0.45 + i * 0.075, 0.13 + i * 0.012); r.shake(t + 0.45 + i * 0.075, 0.04); } r.bell(N.C6, t + 1.08, 0.06);
   },
-  move: (r, t) => { r.swoosh(t + 1.05, 0.9, 0.2, 300, 2600); [N.C4, N.E4, N.G4, N.C5].forEach((f, i) => r.marimba(f, t + 1.15 + i * 0.17, 0.24)); r.kick(t + 1.95, 0.45); r.chord([N.C5, N.E5], t + 1.95, 0.3, 0.06); }, // names change places from 1.1 to 2 seconds
+  slide: (r, t) => { r.swoosh(t + 1.05, 0.9, 0.2, 300, 2600); [N.C4, N.E4, N.G4, N.C5].forEach((f, i) => r.marimba(f, t + 1.15 + i * 0.17, 0.24)); r.kick(t + 1.95, 0.45); r.chord([N.C5, N.E5], t + 1.95, 0.3, 0.06); }, // names change places from 1.1 to 2 seconds
   womp: (r, t) => { r.bass(N.G3, t, 0.3, 0.32, N.F3); r.bass(N.E4 / 2, t + 0.26, 0.65, 0.36, N.C3); r.marimba(N.G4, t, 0.12); r.marimba(N.E4, t + 0.26, 0.12); },
   strike: (r, t) => { r.kick(t, 0.9); r.bass(N.G2, t, 0.45, 0.7, 72); r.marimba(N.G3, t, 0.35); r.marimba(N.G3 * 1.06, t, 0.3); r.clap(t, 0.3); },
   go: (r, t) => { r.bell(N.G5, t, 0.12, 0.7); r.bell(N.C6, t + 0.09, 0.12, 0.9); r.kick(t + 0.09, 0.35); }, // buzzers unlocked
@@ -148,7 +148,7 @@ const RANK = { ding: 1, phase: 1, pop: 0, join: 2, drop: 2, ask: 5, board: 4, go
 let next = null, quiet = 0, qRank = 0;
 export function sound(kind, opt) {
   if (!soundOn || !A) return;
-  if (['tick', 'key', 'pop', 'move', 'ok', 'back'].includes(kind)) { if (soundReady()) SOUNDS[kind](R, A.currentTime + 0.005); return; }
+  if (['tick', 'key', 'pop', 'move', 'slide', 'ok', 'back'].includes(kind)) { if (soundReady()) SOUNDS[kind](R, A.currentTime + 0.005); return; }
   if (kind === 'phase') step = 0;
   if (performance.now() < quiet && RANK[kind] < qRank) return;
   if (next) { if (RANK[kind] > RANK[next.kind]) next = { kind, opt }; return; }

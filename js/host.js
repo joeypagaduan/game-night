@@ -136,7 +136,7 @@ async function session(app, fb, again) {
       if (x !== X || y !== Y) e.animate([{ translate: x - X + 'px ' + (y - Y) + 'px' }, { translate: '0px 0px' }], { duration: ms, delay: wait, easing: 'cubic-bezier(.45,.05,.25,1.12)', fill: 'backwards' });
       if (mv && !calm) { const s = mv > 0 ? 1.07 : 0.93, on = { scale: s, zIndex: mv > 0 ? 5 : 1, boxShadow: '0 0 0 6px ' + (mv > 0 ? '#2fd0b5, 0 20px 60px rgba(47,208,181,.6)' : '#ff6b5e, 0 0 30px rgba(255,107,94,.4)') }, off = { scale: 1, zIndex: mv > 0 ? 5 : 1, boxShadow: '0 0 0 0 transparent, 0 0 0 transparent' }; e.animate([off, { ...on, offset: 0.2 }, { ...on, offset: 0.75 }, off], { duration: ms + 350, delay: wait - 150 }); }
     });
-    if (els.some(e => +e.dataset.mv)) FX.sound('move');
+    if (els.some(e => +e.dataset.mv)) FX.sound('slide');
     const lead = els[0]; if (lead && +lead.dataset.mv > 0 && !calm) setTimeout(() => { if (!lead.isConnected) return; const a = lead.getBoundingClientRect(), s = stage.getBoundingClientRect(), k = 1080 / s.height; FX.confetti((a.left + a.width / 2 - s.left) * k, (a.top - s.top) * k, 50); }, wait + ms); // a new leader
   }
   /* ----- menus ----- */

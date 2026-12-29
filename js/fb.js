@@ -7,8 +7,11 @@ import { FB_VERSION, firebaseConfig } from './config.js';
 const base = 'https://www.gstatic.com/firebasejs/' + FB_VERSION + '/';
 const [{ initializeApp }, { getAuth, signInAnonymously, onAuthStateChanged }, F] = await Promise.all(
   ['app', 'auth', 'firestore'].map(m => import(base + 'firebase-' + m + '.js')));
-const app = initializeApp(firebaseConfig), auth = getAuth(app), db = F.getFirestore(app);
+const app = initializeApp(firebaseConfig), auth = getAuth(app), // Safari (and every iPhone browser, which is Safari inside) can hold back a live connection's data until more arrives, so it gets one reply per request instead.
+  apple = /iP(hone|ad|od)/.test(navigator.userAgent) || (/^((?!chrome|android|crios|fxios|edg).)*safari/i.test(navigator.userAgent)),
+  db = apple ? F.initializeFirestore(app, { experimentalForceLongPolling: true, experimentalLongPollingOptions: { timeoutSeconds: 25 } }) : F.getFirestore(app);
 
+export { apple };
 export const ready = new Promise((resolve, reject) => {
   const off = onAuthStateChanged(auth, u => {
     if (u) { off(); resolve(u.uid); } else signInAnonymously(auth).catch(reject);
@@ -34,9 +37,23 @@ export const watchPriv = (code, cb, err) => F.onSnapshot(sub(code, 'priv', uid()
 export const watchPlayers = (code, cb, err) => F.onSnapshot(F.collection(db, 'rooms', code, 'players'),
   s => cb(s.docs.map(d => unpack(d.id, d.data()))), err);
 const unpack = (id, d) => { const o = { id }; for (const k in d) o[k] = JSON.parse(d[k]); return o; };
+// A second route for phones, in case the live connection stalls: ordinary web requests for the same documents.
+const REST = 'https://firestore.googleapis.com/v1/projects/' + firebaseConfig.projectId + '/databases/(default)/documents/rooms/';
+const ask = async (path, o = {}) => { const c = new AbortController(), t = setTimeout(() => c.abort(), 6000); try { return await fetch(REST + path, { cache: 'no-store', signal: c.signal, ...o, headers: { Authorization: 'Bearer ' + await auth.currentUser.getIdToken(), ...(o.body ? { 'Content-Type': 'application/json' } : {}) } }); } finally { clearTimeout(t); } };
+/** What the TV last sent: { room, priv }. undefined means it couldn't be fetched. */
+export async function peek(code, secret) {
+  const get = async p => { const r = await ask(p); if (r.status === 404) return null; if (!r.ok) return undefined; const f = (await r.json()).fields; return f && f.j ? JSON.parse(f.j.stringValue) : null; };
+  const [room, priv] = await Promise.all([get(code), secret ? get(code + '/priv/' + uid()) : undefined]); return { room, priv };
+}
+const newest = {}; let nth = 0;
 export const setMe = (code, part) => {
-  const o = {}; for (const k in part) o[k] = JSON.stringify(part[k]);
-  return F.setDoc(sub(code, 'players', uid()), o, { merge: true });
+  const o = {}, n = ++nth; let done = false; for (const k in part) { o[k] = JSON.stringify(part[k]); newest[k] = n; }
+  const sent = F.setDoc(sub(code, 'players', uid()), o, { merge: true }).finally(() => { done = true; });
+  const backup = new Promise((yes, no) => setTimeout(async () => { // not confirmed yet: send whatever is still current the other way
+    const ks = Object.keys(o).filter(k => newest[k] === n); if (done || !ks.length) return;
+    try { const r = await ask(code + '/players/' + uid() + '?' + ks.map(k => 'updateMask.fieldPaths=' + k).join('&'), { method: 'PATCH', body: JSON.stringify({ fields: Object.fromEntries(ks.map(k => [k, { stringValue: o[k] }])) }) }); if (r.ok) yes(); } catch (e) { console.warn('backup', e); }
+  }, 1500));
+  return Promise.race([sent, backup]);
 };
 export async function getMe(code) { const s = await F.getDoc(sub(code, 'players', uid())); return s.exists() ? unpack(uid(), s.data()) : null; }
 export const removePlayer = (code, pid) => F.deleteDoc(sub(code, 'players', pid));

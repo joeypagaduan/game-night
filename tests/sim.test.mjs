@@ -140,3 +140,17 @@ test('names moving up and down: places before and after, in every kind of scoreb
   tv({ do: 'start', game: 'quiz' }); e.advance('skip'); assert.equal(S.phase, 'pick'); assert.ok(e.ranked().first); S.g.pts = { a: 500 }; e.advance('time'); assert.deepEqual(S.g.prev, { a: 500 }); S.g.pts = { a: 200, b: 400 }; assert.deepEqual(mv(e.ranked()), { b: 1, a: -1, c: -1 });
   S.g.pts = { a: 900 }; e.finish(); tv({ do: 'go' }); assert.deepEqual(S.stars, { a: 7, b: 6, c: 4 }); assert.deepEqual(mv(x.room.pub), { a: 2, b: -1, c: -1 });
 });
+
+test('someone slow keeps their full time, however many screens they missed', () => {
+  for (const game of ['know', 'trivia']) { let t = 1e12; const docs = ['a', 'b', 'c', 'd'].map(id => ({ id, name: id, hb: 1 })), e = new Engine(GAMES, { now: () => t, rng: rngOf(6), room() {}, priv() {} }), S = e.S, beat = () => { docs.forEach(d => { if (!d.gone) d.hb = t; }); e.onPlayers(docs); }, run = ms => { for (let i = 0; i < ms; i += 200) { t += 200; if (i % 10000 === 0) beat(); e.tick(); } }, to = p => { for (let i = 0; S.phase !== p && i < 3000; i++) run(200); };
+    const p = game === 'know' ? 'write' : 'ask', v = game === 'know' ? 'x' : { v: 0, ms: 9 }; beat(); e.cmd({ do: 'start', game }, 'tv'); for (let i = 0; i < 4; i++) { to(p); while (S.phase === p) run(200); } to(p); run(2000); // four screens with no answers at all
+    const end = S.endsAt; docs[0].act = { k: S.k, v }; beat(); assert.equal(S.endsAt, end, 'one answer leaves the clock alone'); docs[1].act = { k: S.k, v }; docs[2].act = { k: S.k, v }; beat(); assert.equal(S.endsAt, end);
+    docs[3].hidden = true; docs[3].gone = true; e.onPlayers(docs); run(5000); assert.ok(S.early, 'a locked phone is skipped'); assert.ok(S.endsAt - t > 3000, 'but not at once'); docs[3].hidden = false; docs[3].gone = false; beat(); run(200); assert.equal(S.endsAt, end, 'back in time: the clock is restored'); docs[3].act = { k: S.k, v }; beat(); assert.ok(S.endsAt - t <= 700); }
+});
+test('a tap that arrives twice only counts once, and every update is newer than the last', () => {
+  let t = 1e12; const vs = [], docs = ['a', 'b'].map(id => ({ id, name: id, hb: 1 })), e = new Engine(GAMES, { now: () => t, rng: rngOf(1), room: r => vs.push(r.v), priv() {} }), S = e.S; e.onPlayers(docs); const tap = (id, m) => { docs[0].cmd = { id, k: S.k, ...m }; e.onPlayers(docs); };
+  tap('1', { do: 'start', game: 'trivia' }); tap('2', { do: 'pause' }); assert.ok(S.frozen); tap('3', { do: 'resume' }); assert.ok(!S.frozen); tap('2', { do: 'pause' }); assert.ok(!S.frozen, 'an old tap delivered again'); assert.ok(vs.length > 3); assert.ok(vs.every((v, i) => !i || v > vs[i - 1]));
+});
+test('no two sounds share a name', async () => {
+  const { readFileSync } = await import('node:fs'), src = readFileSync(new URL('../js/fx.js', import.meta.url), 'utf8'), body = src.slice(src.indexOf('export const SOUNDS = {'), src.indexOf('\n};', src.indexOf('export const SOUNDS = {'))), names = [...body.matchAll(/^  (\w+): \(/gm)].map(m => m[1]); assert.ok(names.length > 15); assert.equal(new Set(names).size, names.length);
+});

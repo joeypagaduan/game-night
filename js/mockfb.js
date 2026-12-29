@@ -9,7 +9,10 @@ const put = (k, v) => { if (v === null) localStorage.removeItem(T + k); else loc
 addEventListener('storage', e => { if (e.key) L.forEach(f => f(e.key)); });
 const watch = (pre, read, cb) => { const f = k => { if (k.startsWith(T + pre)) cb(read()); }; L.add(f); setTimeout(() => cb(read()), 0); return () => L.delete(f); };
 export async function createRoom() { const c = 'DEM' + 'ABCDEFGH'[Math.floor(Math.random() * 8)]; Object.keys(localStorage).filter(k => k.startsWith(T + c)).forEach(k => localStorage.removeItem(k)); put(c + '/room', {}); return c; }
-export const watchRoom = (c, cb) => watch(c + '/room', () => get(c + '/room'), cb);
+// ?stuck pretends the live connection holds each update back until the next one arrives, as some phones do.
+const stuck = new URLSearchParams(location.search).has('stuck'); let heldBack;
+export const watchRoom = (c, cb) => watch(c + '/room', () => get(c + '/room'), stuck ? v => { const old = heldBack; heldBack = v; if (old !== undefined) cb(old); else if (!v || !v.k || v.phase === 'lobby') cb(v); } : cb);
+export const peek = async (c, secret) => ({ room: get(c + '/room'), priv: secret ? get(c + '/priv/' + me) : undefined });
 export const setRoom = async (c, v) => put(c + '/room', v);
 export const setPriv = async (c, p, v) => put(c + '/priv/' + p, v);
 export const watchPriv = (c, cb) => watch(c + '/priv/' + me, () => get(c + '/priv/' + me), cb);
