@@ -15,6 +15,7 @@ function ask(c) { const g = c.g, q = g.qs[g.i]; g.q = q.q; g.opts = c.shuffle(q.
 export default {
   id: 'trivia', name: 'Trivia Showdown', nyeName: 'The Year in Review', icon: '🧠', blurb: 'Fast fingers, big points', mins: 8,
   how: ['Take turns choosing a category.', 'Everyone answers every question on their phone.', 'Right answers score 100, plus up to 100 more for speed.'],
+  reviews: ['answer'], boards: ['answer'], last: c => c.g.i >= c.g.qs.length - 1 && c.g.r >= c.g.rounds,
   start(c) { const g = c.g, n = c.ps().length; g.rounds = Math.min(CATS.filter(x => c.S.nye || !x.nye).length, (n === 2 ? 4 : Math.min(5, n + (n === 3 ? 1 : 0))) + [-2, 0, 3][c.opt('len', 1)]); g.r = 0; g.done = []; g.order = c.shuffle(c.ps()); pickCat(c); },
   wait(c) { return c.phase === 'cat' ? [c.g.picker] : c.phase === 'ask' ? c.ps() : null; },
   next(c) {
@@ -22,7 +23,7 @@ export default {
     if (c.phase === 'cat') { let i = c.acts[g.picker]; if (!g.cats.includes(i)) i = g.cats[c.rnd(g.cats.length)]; g.cat = i; g.done.push(i); g.qs = c.pick('trivia' + i, CATS[i].qs, PER); g.i = 0; return ask(c); }
     if (c.phase === 'ask') {
       g.got = {}; g.sel = {}; c.ps().forEach(id => { const a = c.acts[id]; if (!a) return; g.sel[id] = a.v; if (a.v === g.right) { const pts = 100 + Math.round(100 * Math.max(0, Math.min(1, 1 - (+a.ms || 0) / c.S.dur))); g.got[id] = pts; c.add(id, pts); } });
-      c.sfx('reveal', !Object.keys(g.got).length); return c.go('answer', 8);
+      c.sfx('reveal', !Object.keys(g.got).length); g.win = g.got; return c.go('answer', 5.5);
     }
     g.i++; if (g.i < g.qs.length) return ask(c); pickCat(c);
   },
@@ -37,7 +38,7 @@ export default {
     const g = c.g;
     if (c.phase === 'cat') return big('Round ' + g.r + ' of ' + g.rounds, face(c, g.picker) + ' picks the category') + '<div class="opts cats">' + g.cats.map(i => '<div class="opt"><b>' + CATS[i].icon + '</b><span>' + esc(CATS[i].name) + '</span></div>').join('') + '</div>' + scoreRow(c);
     const rev = c.phase === 'answer';
-    return big(CATS[g.cat].icon + ' ' + esc(CATS[g.cat].name) + ' · question ' + (g.i + 1) + ' of ' + g.qs.length, esc(g.q)) + '<div class="opts">' + g.opts.map((o, i) => '<div class="opt ' + (rev ? i === g.right ? 'real' : 'dim' : '') + '"><b>' + L[i] + '</b><span>' + esc(o) + '</span><small>' + (rev ? c.ps().filter(id => g.sel[id] === i).map(id => face(c, id)).join('') : '') + '</small></div>').join('') + '</div>' + (rev ? scoreRow(c) : waitRow(c, c.ps()));
+    return big(CATS[g.cat].icon + ' ' + esc(CATS[g.cat].name) + ' · question ' + (g.i + 1) + ' of ' + g.qs.length, esc(g.q)) + '<div class="opts">' + g.opts.map((o, i) => '<div class="opt ' + (rev ? i === g.right ? 'real' : 'dim' : '') + '"><b>' + L[i] + '</b><span>' + esc(o) + '</span><small>' + (rev ? c.ps().filter(id => g.sel[id] === i).map(id => face(c, id)).join('') : '') + '</small></div>').join('') + '</div>' + (rev ? '' : waitRow(c, c.ps()));
   },
   phone(p) {
     const b = p.pub;

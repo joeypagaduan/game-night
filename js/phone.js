@@ -1,7 +1,7 @@
 // A phone: joins a room, shows whatever this player needs right now, sends what they do.
 import { GAMES } from './games/index.js';
 import { esc, toast, keepAwake, capsuleLink } from './util.js';
-import { wait } from './ui.js';
+import { wait, speed } from './ui.js';
 import { OPTS } from './options.js';
 const FACES = ['🦊', '🐼', '🐸', '🦄', '🐙', '🦖', '🐝', '🦩', '🐧', '🦁', '🐨', '🐳', '🍕', '🌮', '🍩', '🥑', '🎸', '🚀', '👑', '👻', '🤖', '🧙', '🕺', '💃'];
 const store = (k, v) => { try { if (v === undefined) return JSON.parse(localStorage.getItem(k)); localStorage.setItem(k, JSON.stringify(v)); } catch (e) { return null; } };
@@ -9,7 +9,7 @@ const store = (k, v) => { try { if (v === undefined) return JSON.parse(localStor
 export async function start(app, fb, code) {
   const id = fb.uid(), subs = []; let room = null, priv = null, me = await fb.getMe(code).catch(() => null), key = '', lastKind = '', auto = null, autoK = 0, menu = false, off = 0, face = '', joining = false, gone = false, left = false, heard = Date.now(), noteId = null, note = null, noteT = 0, sure = null, wasHost = false; // menu: false, or the page that's open
   const now = () => Date.now() + off, games = Object.fromEntries(GAMES.map(g => [g.id, g]));
-  app.innerHTML = '<main class="phone"><header><span class="me"></span><span class="timer"></span><button class="dots" aria-label="Menu">⋯</button></header><div class="body"></div><div class="veil"></div></main>';
+  app.innerHTML = '<main class="phone"><header><span class="me"></span><span class="timer"></span><button class="dots" aria-label="Menu">⋯</button></header><div class="body"></div><div class="dock"></div><div class="veil"></div></main>';
   app.firstChild.addEventListener('submit', e => e.preventDefault()); // a form must never reload the page mid-game
   const body = app.querySelector('.body'), veil = app.querySelector('.veil'), timer = app.querySelector('.timer'), meEl = app.querySelector('.me'), dots = app.querySelector('.dots');
   const err = e => { console.error(e); toast(e.code === 'permission-denied' ? 'The TV’s database rules need publishing.' : 'Couldn’t send. Check your connection.'); };
@@ -54,6 +54,7 @@ export async function start(app, fb, code) {
   function paint() {
     const m = room && room.players && !room.closed && mine(); dots.style.display = m && !left && !room.closed ? '' : 'none';
     meEl.textContent = m && !left && !room.closed ? (boss() ? '👑 ' : '') + m.emoji + ' ' + m.name + (m.stars ? '  ★ ' + m.stars : '') : ''; if (m) app.querySelector('.phone').style.setProperty('--c', m.color);
+    dock();
     if (gone) return set('gone', wait('🤔', 'No room called ' + esc(code), 'Check the code on the TV.') + '<a class="btn" href="#">Try another code</a>');
     if (room && room.theme) document.body.dataset.theme = room.theme;
     if (room && room.closed) { veils(); const w = (room.players || []).slice().sort((a, b) => b.stars - a.stars), me2 = w.find(p => p.id === id); return set('closed', wait('👋', 'The host ended the night', 'Thanks for playing!' + (me2 ? ' You finished with ' + me2.stars + ' ★.' : '')) + '<a class="btn" href="#">Join another room</a>'); }
@@ -72,10 +73,26 @@ export async function start(app, fb, code) {
       const r = room.pub, i = r.rows.find(x => x.id === id), l = r.link.trim();
       return set('over' + room.k + l, wait(r.coop ? '🤝' : i && i.place === 1 ? '🏆' : '🎉', r.title ? esc(r.title) : i ? (i.place === 1 ? 'You won!' : 'You came ' + ['', '1st', '2nd', '3rd'][i.place] || i.place + 'th') : 'Game over', i ? '+' + i.stars + ' ★' + (r.coop ? '' : ' · ' + i.pts + ' points') : '') + (l ? '<a class="btn" target="_blank" href="' + esc(capsuleLink(l)) + '">Open the predictions link</a>' : '') + '<button class="btn alt mid" data-go>Back to the games</button>', () => { body.querySelector('[data-go]').onclick = () => cmd({ do: 'go' }); });
     }
+    if (p === 'board') {
+      const r = room.pub.rows.find(x => x.id === id); if (!r) return set('board' + room.k, wait('📊', 'Look at the TV')); const up = r.from - r.place;
+      return set('board' + room.k, wait(r.place === 1 ? '👑' : up > 0 && !room.pub.first ? '🚀' : '📊', 'You’re ' + NTH(r.place), r.pts + ' points' + (r.pts > r.was ? ' (+' + (r.pts - r.was) + ')' : '') + (up > 0 && !room.pub.first ? ' · up ' + up : '')));
+    }
+    if (room.review && id in room.win) { // you got it right
+      const n = room.win[id], late = p === 'reveal' || p === 'answer' ? 800 : 0;
+      return set('win' + room.k, '<div class="yay" style="--late:' + late + 'ms">' + bits() + '<div class="ring"></div><div class="ic">' + ['🎉', '🥳', '🌟', '🏆', '🔥'][room.k % 5] + '</div><h2>' + CHEERS[room.k % CHEERS.length] + '</h2>' + (n ? '<p>+' + n + '</p>' : '') + '</div>', () => { if (navigator.vibrate) setTimeout(() => navigator.vibrate([40, 60, 40, 60, 120]), late); });
+    }
     const x = ctx(); if (!x.ready) return;
     const extra = G.pkey ? G.pkey(x) : undefined;
     set([room.k, extra !== undefined ? extra : JSON.stringify(x.acted)].join('~'), G.phone(x), () => { if (G.bind) G.bind(body, { ...x, get pub() { return room.pub; }, get endsAt() { return room.endsAt; }, get acted() { return me && me.act && me.act.k === room.k ? me.act.v : undefined; } }); });
   }
+  /** The host's Normal / Fast switch. It stays put for the whole review, so the pill can slide. */
+  function dock() {
+    const el = app.querySelector('.dock'), on = !!(room && room.players && !room.closed && !left && room.review && mine() && boss()); el.classList.toggle('on', on); if (!on) return;
+    if (!el.firstChild) { el.innerHTML = '<p>Review speed</p>' + speed(room.opts.review, 'data-r'); el.querySelectorAll('[data-r]').forEach(b => { b.onclick = () => { const v = b.dataset.r.slice(2); el.querySelector('.speed').classList.toggle('fast', v === 'fast'); if (navigator.vibrate) navigator.vibrate(12); cmd({ do: 'opt', opt: 'review', v }); }; }); }
+    el.querySelector('.speed').classList.toggle('fast', room.opts.review === 'fast'); el.querySelectorAll('[data-r]').forEach(b => b.setAttribute('aria-pressed', b.dataset.r === 'r-' + room.opts.review));
+  }
+  const CHEERS = ['Correct!', 'You got it!', 'Nailed it!', 'Yes!', 'Brilliant!', 'Spot on!'], NTH = n => n + (n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
+  const bits = () => '<div class="bits">' + Array.from({ length: 34 }, (_, i) => '<i style="--x:' + Math.round(Math.random() * 100) + ';--d:' + (Math.random() * 0.5).toFixed(2) + 's;--r:' + Math.round(Math.random() * 720 - 360) + 'deg;--h:' + (40 + Math.round(Math.random() * 45)) + ';background:' + ['#ff6b5e', '#2fd0b5', '#ffc93c', '#fff', '#5aa9ff', '#ff8fd0'][i % 6] + '"></i>').join('') + '</div>';
   let veilKey = '';
   function veils() {
     const on = room.players && !room.closed && !left && mine(), k = !on ? '' : Date.now() - heard > 60000 ? 'lost' : room.mid ? room.mid : room.ask ? 'ask' + room.ask.pid + room.ask.do : note ? 'note' + noteId : room.hold && !menu ? 'hold' : room.frozen && !menu ? 'paused' + boss() : menu ? 'menu' + menu + boss() + room.k + room.paused + JSON.stringify([room.players.map(p => p.name), room.opts, room.host, sure && sure.t]) : ''; if (k === veilKey) return; veilKey = k; veil.classList.toggle('on', !!k);

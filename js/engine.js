@@ -37,8 +37,19 @@ export class Engine {
   }
   add(pid, pts) { this.g.pts[pid] = (this.g.pts[pid] || 0) + pts; }
   go(phase, secs) { const S = this.S; S.phase = phase; S.k++; S.acts = {}; S.early = false; 
-    const G = this.games[S.game], timed = G && !G.fixed && phase !== 'intro' && phase !== 'over' && phase !== 'crown' && G.wait(this);
-    S.dur = Math.round(secs * 1000 * (this.io.speed || 1) * (timed ? this.opt('pace', 1) : 1)); S.endsAt = this.clock() + S.dur; this.dirty = true; this.sfx('phase'); }
+    const G = this.games[S.game], timed = G && !G.fixed && phase !== 'board' && phase !== 'intro' && phase !== 'over' && phase !== 'crown' && G.wait(this);
+    S.secs = secs; S.dur = this.isReview() ? this.reviewMs() : Math.round(secs * 1000 * (this.io.speed || 1) * (timed ? this.opt('pace', 1) : 1)); S.endsAt = this.clock() + S.dur; this.dirty = true; this.sfx('phase'); }
+  /* Reviews are the screens that show how everyone did. The host can switch them between normal and fast, even halfway through one. */
+  isReview() { const S = this.S, G = S.game && this.games[S.game]; return !!G && (S.phase === 'board' || (G.reviews || []).includes(S.phase)); }
+  reviewMs() { const s = this.S.secs; return Math.round((this.opt('review', 'normal') === 'fast' ? Math.max(2.8, s * 0.5) : s) * 1000 * (this.io.speed || 1)); }
+  rescale() { const S = this.S; if (!this.isReview() || S.early) return; const t0 = S.endsAt - S.dur; S.dur = this.reviewMs(); S.endsAt = Math.max(this.clock() + 400, t0 + S.dur); this.dirty = true; }
+  /** The leaderboard between questions: where everyone was, and where they are now. */
+  showBoard() {
+    const S = this.S, g = S.g, prev = g.prev || {}, rows = this.ps().map(id => ({ id, pts: g.pts[id] || 0, was: prev[id] || 0 }));
+    const rank = (k, out) => rows.slice().sort((a, b) => b[k] - a[k]).forEach((r, i, l) => { r[out] = i && l[i - 1][k] === r[k] ? l[i - 1][out] : i + 1; });
+    rank('was', 'from'); rank('pts', 'place'); rows.sort((a, b) => b.pts - a.pts || a.from - b.from);
+    g.board = { rows, first: !g.prev }; g.prev = { ...g.pts }; g.after = S.phase; this.go('board', 4.5); this.sfx('board');
+  }
   sfx(n, opt) { if (this.io.sfx) this.io.sfx(n, opt); }
   /** People who joined since the game started come in at the next round. */
   admit() { this.ids().forEach(id => { if (!this.g.ps.includes(id)) this.g.ps.push(id); }); }
@@ -87,7 +98,7 @@ export class Engine {
     const first = S.acts[pid] === undefined, k = S.k;
     S.acts[pid] = v; S.miss[pid] = 0; this.changed = true;
     const G = this.games[S.game];
-    if (S.phase !== 'intro' && S.phase !== 'over' && G.input) G.input(this, pid, v);
+    if (S.phase !== 'intro' && S.phase !== 'over' && S.phase !== 'board' && G.input) G.input(this, pid, v);
     if (S.k !== k) return;
     if (first && this.waiting()) this.sfx('ding');
     this.checkIn();
@@ -109,7 +120,7 @@ export class Engine {
   }
   /** Who we're waiting for, or null if this phase just runs on its timer. Phones that missed the last two phases don't hold things up. */
   waiting() {
-    const S = this.S; if (!S.game || S.phase === 'intro' || S.phase === 'over') return null;
+    const S = this.S; if (!S.game || S.phase === 'intro' || S.phase === 'over' || S.phase === 'board') return null;
     const w = this.games[S.game].wait(this); if (!w) return null;
     const need = w.filter(id => S.players[id]), left = need.filter(id => S.acts[id] === undefined);
     const active = left.filter(id => !S.away[id] && (S.miss[id] || 0) < 2);
@@ -130,7 +141,7 @@ export class Engine {
     }
     else if (tv && m.do === 'menu') { if (m.on) this.freeze('menu'); else this.unfreeze('menu'); }
     else if (boss && m.do === 'reset') { S.stars = {}; S.plays = 0; S.result = null; this.lobby(); this.tell('🔄', 'The host reset the night. Scores are back to zero.'); }
-    else if (boss && m.do === 'opt' && m.opt !== 'mode' && this.io.setOpt) this.io.setOpt(m.opt, m.v);
+    else if (boss && m.do === 'opt' && m.opt !== 'mode' && this.io.setOpt) { this.io.setOpt(m.opt, m.v); this.rescale(); }
     else if (boss && m.do === 'exit' && this.io.exit) this.io.exit();
     else if (boss && m.do === 'host' && S.players[m.pid]) S.host = m.pid;
     else if (boss && m.do === 'pause' && !S.mid) { this.freeze('pause'); }
@@ -154,9 +165,11 @@ export class Engine {
     if (!S.game) return;
     const G = this.games[S.game];
     if (S.phase === 'intro') return G.start(this);
-    const w = G.wait(this);
+    const board = S.phase === 'board'; if (board) S.phase = S.g.after;
+    const w = board ? null : G.wait(this);
     if (w && why !== 'skip') w.forEach(id => { if (S.acts[id] === undefined) S.miss[id] = (S.miss[id] || 0) + 1; });
     if (this.ps().length < 2) return this.finish({ title: 'Not enough players left' });
+    if (!board && (G.boards || []).includes(S.phase) && !G.last(this)) return this.showBoard();
     G.next(this, why);
   }
   /* ----- time ----- */
@@ -185,9 +198,9 @@ export class Engine {
   flush() {
     if (!this.dirty && !this.changed) return;
     const S = this.S, playing = S.game && S.phase !== 'intro' && S.phase !== 'over';
-    const v = playing ? this.games[S.game].view(this) : { pub: S.phase === 'over' ? S.result : null };
+    const v = S.phase === 'board' ? { pub: S.g.board } : playing ? this.games[S.game].view(this) : { pub: S.phase === 'over' ? S.result : null };
     const priv = v.priv || {};
-    const room = { hb: S.hb, host: S.host, opts: this.io.opts || {}, paused: !!S.why.pause, hold: !!(S.why.menu || S.why.ask), ask: S.ask ? { do: S.ask.do, pid: S.ask.pid, who: S.ask.who || '' } : null, note: S.note, theme: this.opt('theme', 'midnight'), pick: this.opt('pick', 'all'), away: Object.keys(S.away), k: S.k, game: S.game, phase: S.phase, dur: S.dur, endsAt: Math.round(S.endsAt), frozen: S.frozen, mid: S.mid, nye: S.nye, pub: v.pub, need: Object.keys(priv), ps: S.g ? S.g.ps : null,
+    const rev = this.isReview(), room = { review: rev, win: rev && S.g.win || {}, hb: S.hb, host: S.host, opts: this.io.opts || {}, paused: !!S.why.pause, hold: !!(S.why.menu || S.why.ask), ask: S.ask ? { do: S.ask.do, pid: S.ask.pid, who: S.ask.who || '' } : null, note: S.note, theme: this.opt('theme', 'midnight'), pick: this.opt('pick', 'all'), away: Object.keys(S.away), k: S.k, game: S.game, phase: S.phase, dur: S.dur, endsAt: Math.round(S.endsAt), frozen: S.frozen, mid: S.mid, nye: S.nye, pub: v.pub, need: Object.keys(priv), ps: S.g ? S.g.ps : null,
       players: this.ids().map(id => { const p = S.players[id]; return { id, name: p.name, emoji: p.emoji, color: p.color, stars: S.stars[id] || 0 }; }) };
     for (const id in priv) { const o = { k: S.k, v: priv[id] }, js = JSON.stringify(o); if (this.lastPriv[id] !== js) { this.lastPriv[id] = js; this.io.priv(id, o); } }
     const js = JSON.stringify(room); if (js !== this.lastPub) { this.lastPub = js; this.io.room(room); }

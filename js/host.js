@@ -2,14 +2,14 @@
 import { Engine } from './engine.js';
 import { GAMES } from './games/index.js';
 import { esc, joinLink, capsuleLink, qrSvg, keepAwake, toast } from './util.js';
-import { face, big } from './ui.js';
+import { face, big, speed } from './ui.js';
 import { createNav } from './nav.js';
 import { OPTS } from './options.js';
 import * as FX from './fx.js';
 const KEY = 'gn_host2', OPT_KEY = 'gn_opts', qs = new URLSearchParams(location.search);
 const logo = (t, d) => [...t].map((ch, i) => ch === ' ' ? ' ' : '<span style="--i:' + (i + (d || 0)) + '">' + ch + '</span>').join('');
 
-const opts = { len: 1, pace: 1, pick: 'all', theme: 'midnight', text: 'normal', motion: 'full', music: 2, sfx: 2 };
+const opts = { len: 1, pace: 1, pick: 'all', review: 'normal', theme: 'midnight', text: 'normal', motion: 'full', music: 2, sfx: 2 };
 try { const o = JSON.parse(localStorage.getItem(OPT_KEY)) || {}; OPTS.forEach(d => { if (d.id in opts && d.v.some(v => v[0] === o[d.id])) opts[d.id] = o[d.id]; }); } catch (e) {}
 function applyLook() {
   document.body.dataset.theme = opts.theme; document.body.classList.toggle('calm', opts.motion === 'calm'); document.body.classList.toggle('large', opts.text === 'large');
@@ -72,8 +72,8 @@ async function session(app, fb, again) {
       const el = document.createElement('div'); el.className = 'item ' + type; el.innerHTML = '<i>' + WORDS[type][0] + '</i><span class="face" style="--c:' + p.color + '"><i>' + esc(p.emoji) + '</i>' + esc(p.name) + '</span> ' + WORDS[type][1]; news.append(el); setTimeout(() => el.remove(), 6500); while (news.children.length > 4) news.firstChild.remove();
       FX.sound(type === 'back' ? 'join' : 'drop');
     },
-    setOpt: (id, v) => { const o = OPTS.find(x => x.id === id); if (o && !o.tv && o.v.some(x => x[0] === v)) { opts[id] = v; applyLook(); FX.sound('ok'); last = ''; } }, exit: () => exit(),
-    sfx: (n, opt) => { FX.sound(n, opt); if (n === 'reveal' && !opt) setTimeout(() => FX.confetti(960, 380, 70), 800); if (n === 'strike') main.animate([0, -22, 18, -12, 7, 0].map(x => ({ transform: 'translateX(' + x + 'px)' })), 420); if (n === 'fanfare') { FX.confetti(480, 420); FX.confetti(1440, 420); } if (n === 'yay') FX.confetti(960, 380, 60); if (n === 'midnight') { FX.fireworksShow(50); FX.confetti(960, 300, 260); } },
+    setOpt: (id, v) => { const o = OPTS.find(x => x.id === id); if (o && !o.tv && o.v.some(x => x[0] === v)) { opts[id] = v; applyLook(); FX.sound('ok'); last = ''; eng.rescale(); eng.dirty = true; if (id === 'review' && eng.isReview()) nav.focus('main', 'r-' + v); } }, exit: () => exit(),
+    sfx: (n, opt) => { FX.sound(n, opt); if (n === 'reveal' && !opt) setTimeout(() => { const w = Object.keys((S.g || {}).win || {}).length, all = S.g && w >= eng.ps().length - (S.game === 'know' ? 1 : 0); FX.cannons(70 + 30 * Math.min(w, 5)); if (all && w > 1) FX.fireworksShow(3); }, 800); if (n === 'strike') main.animate([0, -22, 18, -12, 7, 0].map(x => ({ transform: 'translateX(' + x + 'px)' })), 420); if (n === 'fanfare') { FX.confetti(480, 420); FX.confetti(1440, 420); } if (n === 'yay') { FX.confetti(960, 380, 60); FX.cannons(90); } if (n === 'midnight') { FX.fireworksShow(50); FX.confetti(960, 300, 260); } },
     draw: () => { if (mounted) draw(); }
   };
   const eng = new Engine(GAMES, io, saved && saved.S), S = eng.S;
@@ -93,6 +93,25 @@ async function session(app, fb, again) {
     const res = S.result || {}, link = !crown && res.link && res.link.trim();
     return (crown ? big('Tonight’s champion', r[0] ? face(eng, r[0].id) : '') : big(res.coop ? 'Team result' : 'Winner', res.title ? esc(res.title) : r[0] ? r.filter(x => x.place === 1).slice(0, 3).map(x => face(eng, x.id)).join(' ') : '', esc(res.note))) +
       '<div class="resrow">' + (link ? qrSvg(capsuleLink(link)) : '') + '<div class="rows">' + r.slice(0, 8).map((x, i) => '<div class="rw" style="--i:' + i + '">' + face(eng, x.id) + '<span>' + (crown || res.coop ? '' : x.pts + ' points') + '</span><b>' + (crown ? '★ ' + x.stars : '+' + x.stars + ' ★') + '</b></div>').join('') + '</div></div><div class="acts">' + btn('go', 'Back to the games', '', 'data-first') + (crown ? '' : btn('replay', 'Play again')) + '</div>';
+  }
+  /** Who got it right, leaping along the bottom of a review. */
+  function cheer() {
+    const w = S.g.win || {}, ids = Object.keys(w).filter(id => S.players[id]), n = ids.length, all = n >= eng.ps().length - (S.game === 'know' ? 1 : 0);
+    if (!n) return ['reveal', 'answer'].includes(S.phase) && S.g.opts ? '<div class="cheer none"><b>' + (S.game === 'know' && !S.g.two ? 'Nobody spotted it!' : 'Nobody got that one!') + '</b></div>' : '';
+    const word = S.game === 'countdown' ? 'Nailed it!' : S.phase === 'best' ? 'Take a bow!' : S.game === 'doodle' ? 'Got it!' : n === 1 && eng.ps().length > 2 ? 'Only one got it!' : all && n > 1 ? 'Everybody got it!' : 'Correct!';
+    return '<div class="cheer"><b>' + [...word].map((ch, i) => ch === ' ' ? ' ' : '<span style="--i:' + i + '">' + ch + '</span>').join('') + '</b><div>' + ids.slice(0, 8).map((id, i) => '<div class="leap" style="--i:' + i + '">' + face(eng, id) + (w[id] ? '<em>+' + w[id] + '</em>' : '') + '</div>').join('') + '</div></div>';
+  }
+  /** Drawn where everyone ends up; settle() then starts them from where they were. */
+  function board() {
+    const { rows } = S.g.board, max = Math.max(1, ...rows.map(r => r.pts)), h = Math.min(104, Math.floor(700 / rows.length));
+    return '<h2 class="btitle">Leaderboard</h2><div class="board" style="--h:' + h + 'px;height:' + h * rows.length + 'px">' + rows.map((r, i) => '<span class="slot" style="--y:' + i + '">' + r.place + '</span>').join('') + rows.map((r, i) => {
+      const up = r.from - r.place; return '<div class="br' + (r.place === 1 && r.pts ? ' top' : '') + '" data-was="' + r.was + '" data-id="' + r.id + '" style="--y:' + i + ';--w:' + (r.pts / max).toFixed(3) + ';--c:' + ((S.players[r.id] || {}).color || '#fff') + '"><div class="bar"></div>' + face(eng, r.id) + (r.place === 1 && r.pts ? '<i class="crown">👑</i>' : '') + (up > 0 && !S.g.board.first ? '<i class="climb">▲ ' + up + '</i>' : '') + '<em class="gain">' + (r.pts > r.was ? '+' + (r.pts - r.was) : '') + '</em><b data-p="' + r.id + '" data-from="' + r.was + '">' + r.pts + '</b></div>';
+    }).join('') + '</div>';
+  }
+  function settle() {
+    const el = main.querySelector('.board'); if (!el) return; const rs = [...el.querySelectorAll('.br')], end = rs.map(r => [r.style.getPropertyValue('--y'), r.style.getPropertyValue('--w')]), max = Math.max(1, ...S.g.board.rows.map(r => r.pts));
+    rs.slice().sort((a, b) => b.dataset.was - a.dataset.was).forEach((r, i) => { r.style.setProperty('--y', i); r.style.setProperty('--w', (r.dataset.was / max).toFixed(3)); }); el.getBoundingClientRect(); el.classList.add('go');
+    setTimeout(() => { if (el.isConnected) rs.forEach((r, i) => { r.style.setProperty('--y', end[i][0]); r.style.setProperty('--w', end[i][1]); }); }, 700);
   }
   /* ----- menus ----- */
   const optVal = o => o.id === 'mode' ? (S.nye ? 'nye' : 'any') : opts[o.id];
@@ -126,7 +145,8 @@ async function session(app, fb, again) {
   function press(id) {
     if (closed) return; FX.unlockSound(); FX.sound(/-no$|back|close/.test(id) ? 'back' : 'ok');
     const [a, b] = [id.slice(0, 2), id.slice(2)];
-    if (a === 'g-') tv({ do: 'start', game: b });
+    if (a === 'r-') { io.setOpt('review', b); eng.dirty = true; eng.flush(); }
+    else if (a === 'g-') tv({ do: 'start', game: b });
     else if (id === 'options') open('options'); else if (id === 'menu') open('main');
     else if (id === 'crown') tv({ do: 'crown' }); else if (id === 'go') tv({ do: 'go' });
     else if (id === 'replay') { const g = S.game; tv({ do: 'go' }); tv({ do: 'start', game: g }); }
@@ -145,7 +165,7 @@ async function session(app, fb, again) {
   function adjust(id, dir) {
     const o = OPTS.find(x => 'o-' + x.id === id); if (!o) return; const i = o.v.findIndex(v => v[0] === optVal(o)), v = o.v[(i + dir + o.v.length) % o.v.length][0];
     if (o.id === 'mode') eng.cmd({ do: 'nye', on: v === 'nye' }, 'tv'); else opts[o.id] = v;
-    applyLook(); FX.sound('ok'); last = ''; eng.dirty = true; eng.flush();
+    applyLook(); eng.rescale(); FX.sound('ok'); last = ''; eng.dirty = true; eng.flush();
   }
   let optFrom = null;
   function back() { if (closed || S.mid) return; if (S.ask) { if (S.ask) tv({ do: 'answer', yes: false }); return; } if (page === 'confirm') { const f = confirm && confirm.from; confirm = null; if (f && f !== 'confirm') open(f); else close(); } else if (page === 'main' || (page === 'options' && !S.game && optFrom === 'lobby')) close(); else if (page === 'player') open('players'); else if (page) open('main'); else open('main'); }
@@ -170,8 +190,8 @@ async function session(app, fb, again) {
   let pts = {};
   function countUp() {
     main.querySelectorAll('[data-p]').forEach(el => {
-      const to = +el.textContent, id = el.dataset.p, from = Math.min(pts[id] || 0, to); pts[id] = to; if (from === to) return;
-      const wait = S.phase === 'reveal' || S.phase === 'answer' ? 1300 : 500, t0 = performance.now() + wait; el.textContent = from;
+      const to = +el.textContent, id = el.dataset.p, from = Math.min(el.dataset.from ? +el.dataset.from : pts[id] || 0, to); pts[id] = to; if (from === to) return;
+      const wait = S.phase === 'reveal' || S.phase === 'answer' ? 1300 : S.phase === 'board' ? 700 : 500, t0 = performance.now() + wait; el.textContent = from;
       const go = t => { if (!el.isConnected) return; const x = Math.max(0, Math.min(1, (t - t0) / 700)); el.textContent = Math.round(from + (to - from) * (1 - (1 - x) ** 3)); if (x < 1) requestAnimationFrame(go); else el.animate([{ transform: 'scale(1.5)' }, { transform: 'none' }], 260); };
       requestAnimationFrame(go);
     });
@@ -179,7 +199,7 @@ async function session(app, fb, again) {
   function wipe(icon) { const w = stage.querySelector('.wipe'); w.innerHTML = '<i></i><i></i><i></i><i></i><i></i><b>' + icon + '</b>'; setTimeout(() => { w.innerHTML = ''; }, 1500); }
   /** Big groups or long answers: make everything smaller until it fits. */
   function shrink() {
-    const ks = [...main.children]; if (getComputedStyle(main).flexDirection === 'row') return;
+    const ks = [...main.children].filter(k => !k.matches('.speed, .cheer')); if (getComputedStyle(main).flexDirection === 'row') return;
     const gaps = (parseFloat(getComputedStyle(main).rowGap) || 0) * (ks.length - 1), px = stage.getBoundingClientRect().height / 1080;
     for (let z = 1, i = 0; i < 6; i++) {
       const tall = ks.reduce((a, k) => a + k.offsetHeight * (k.style.zoom && !('currentCSSZoom' in k) ? +k.style.zoom : 1), 0) + gaps, seen = ks.reduce((a, k) => a + k.getBoundingClientRect().height, 0) / px + gaps, h = Math.min(tall, seen) || seen;
@@ -193,11 +213,13 @@ async function session(app, fb, again) {
     else if (S.phase === 'crown') h = results(true);
     else if (S.phase === 'intro') { const how = S.g.ps.length === 2 && G.how2 ? G.how2 : G.how; h = '<div class="intro"><div class="ic">' + G.icon + '</div><h1>' + esc(title(G)) + '</h1><ol>' + how.map(x => '<li>' + esc(x) + '</li>').join('') + '</ol></div><div class="acts">' + btn('go', 'Start now', '', 'data-first') + '</div>'; }
     else if (S.phase === 'over') h = results();
+    else if (S.phase === 'board') h = board();
     else h = G.tv(eng);
+    const rev = eng.isReview(); if (rev) h += (S.phase === 'board' ? '' : cheer()) + speed(opts.review, 'data-nav');
     if (lastK !== S.k) { // a new screen
       if (S.phase === 'intro' && lastK !== -1) wipe(G.icon);
       if (S.phase === 'intro' || S.phase === 'lobby') pts = {};
-      lastK = S.k; last = h; main.innerHTML = h; main.className = 'enter p-' + S.phase + ' g-' + (S.game || 'none'); shrink(); countUp();
+      const wasRev = main.classList.contains('review'); lastK = S.k; last = h; main.innerHTML = h; main.className = 'enter p-' + S.phase + ' g-' + (S.game || 'none') + (rev ? ' review' + (wasRev ? ' still' : '') : ''); shrink(); countUp(); if (S.phase === 'board') settle(); if (rev && !wasRev) nav.focus('main', 'r-' + opts.review);
       if (S.phase === 'over' || S.phase === 'crown' || S.phase === 'intro') nav.focus('main', 'go'); else if (S.phase === 'lobby') nav.focus('main', null);
       const ball = main.querySelector('.ball'); if (ball) { const to = ball.style.bottom; if (ballAt) { ball.style.bottom = ballAt; ball.getBoundingClientRect(); ball.style.bottom = to; } ballAt = to; } else ballAt = '';
     } else if (h !== last) { last = h; const t = main.cloneNode(false); t.innerHTML = h; morph(main, t); shrink(); }
@@ -208,7 +230,7 @@ async function session(app, fb, again) {
     if (o !== lastOver) { over.innerHTML = o; lastOver = o; lastN = ''; }
     if (S.phase === 'lobby' && few !== eng.ids().length < 2) { few = !few; if (!few) nav.focus('main', null); } // the games just became available
     drawMenu(); nav.paint();
-    const foot = menuEl.firstChild ? '✕ Choose   ○ Back' + (page === 'options' ? '   ◀ ▶ Change' : '') : playing() ? 'OPTIONS Menu' : '✕ Choose   OPTIONS Menu', f = stage.querySelector('footer'); if (f.textContent !== foot) f.textContent = foot;
+    const foot = menuEl.firstChild ? '✕ Choose   ○ Back' + (page === 'options' ? '   ◀ ▶ Change' : '') : eng.isReview() ? '◀ ▶ ✕ Review speed   OPTIONS Menu' : playing() ? 'OPTIONS Menu' : '✕ Choose   OPTIONS Menu', f = stage.querySelector('footer'); if (f.textContent !== foot) f.textContent = foot;
     FX.setMusic(S.mid || closed || S.why.pause ? null : !playing() ? 'lobby' : S.game === 'countdown' ? null : S.game === 'heist' || eng.waiting() ? 'think' : null); // quiet during reveals, so they land
   }
   let lastN = '';

@@ -24,14 +24,14 @@ function bot(p, rng, eng) { // what a phone would send
   }
 }
 function play(id, n, seed, o = {}) {
-  let t = 1e12, room, eng, tick = 0; const priv = {}, rng = rngOf(seed), docs = Array.from({ length: n }, (_, i) => ({ id: 'p' + i, name: 'P' + i, emoji: 'x' })), phases = new Set(); let writes = 0;
-  const io = { opts: o.opts, now: () => t, rng, room: r => { room = JSON.parse(JSON.stringify(r)); writes++; assert.ok(JSON.stringify(r).length < 9e5); }, priv: (p, v) => { priv[p] = JSON.parse(JSON.stringify(v)); }, midnight: o.midnight ? t + o.midnight : 0, capsule: (v, cb) => cb('CAP'), save: () => {}, draw: () => { const S = eng.S; if (S.game && !['intro', 'over'].includes(S.phase)) { const h = eng.games[S.game].tv(eng); assert.ok(!/undefined|NaN|\[object/.test(h), h); } } };
+  let t = 1e12, room, eng, tick = 0, boards = 0; const priv = {}, rng = rngOf(seed), docs = Array.from({ length: n }, (_, i) => ({ id: 'p' + i, name: 'P' + i, emoji: 'x' })), phases = new Set(); let writes = 0;
+  const io = { opts: o.opts, now: () => t, rng, room: r => { room = JSON.parse(JSON.stringify(r)); writes++; assert.ok(JSON.stringify(r).length < 9e5); }, priv: (p, v) => { priv[p] = JSON.parse(JSON.stringify(v)); }, midnight: o.midnight ? t + o.midnight : 0, capsule: (v, cb) => cb('CAP'), save: () => {}, draw: () => { const S = eng.S; if (S.phase === 'board') { boards++; assert.ok(S.g.board.rows.every((r, i, a) => !i || a[i - 1].pts >= r.pts)); } else if (S.game && !['intro', 'over'].includes(S.phase)) { const h = eng.games[S.game].tv(eng); assert.ok(!/undefined|NaN|\[object/.test(h), h); } } };
   eng = new Engine(GAMES, io); eng.onPlayers(docs); if (o.any) eng.S.nye = false; docs[0].cmd = { id: 'a', do: 'start', game: id }; eng.onPlayers(docs); assert.equal(eng.S.game, id);
   const t0 = t;
   while (eng.S.phase !== 'over') {
     assert.ok(t - t0 < 45 * 60e3, id + ' never ends'); t += 150; phases.add(room.phase);
     if (o.restart && rng() < 0.01 && eng.S.savedAt) { eng = new Engine(GAMES, io, JSON.parse(JSON.stringify(eng.S))); }
-    if (!['intro', 'over'].includes(room.phase) && !room.frozen) docs.forEach((d, i) => {
+    if (!['intro', 'over', 'board'].includes(room.phase) && !room.frozen) docs.forEach((d, i) => {
       if (o.away && i >= n - o.away) return; if (d.hidden) return; const pv = priv[d.id];
       if (d.act && d.act.k === room.k && !(room.pub.t === 'press' && d.act.v.a !== room.pub.att)) return; if (rng() > 0.05) return;
       const p = { game: room.game, id: d.id, phase: room.phase, pub: room.pub, priv: pv && pv.k === room.k ? pv.v : null, now: t };
@@ -42,7 +42,7 @@ function play(id, n, seed, o = {}) {
     eng.onPlayers(docs); eng.tick();
   }
   assert.equal(eng.S.result.rows.length, n);
-  return { eng, mins: (t - t0) / 60e3, phases, writes };
+  return { eng, mins: (t - t0) / 60e3, phases, writes, boards };
 }
 for (const g of GAMES) for (const n of [2, 3, 4, 5, 8, 12]) test(g.id + ' with ' + n, () => { let m = 0; for (let s = 0; s < 6; s++) { const r = play(g.id, n, s * 97 + n); m = Math.max(m, r.mins); } console.log(g.id, n, 'players, up to', m.toFixed(1), 'min with quick bots'); });
 for (const g of GAMES) { test(g.id + ' survives TV reloads', () => play(g.id, 5, 7, { restart: true })); test(g.id + ' carries on when someone leaves their phone', () => play(g.id, 4, 11, { away: 1 })); test(g.id + ' pauses for midnight', () => { const r = play(g.id, 3, 5, { midnight: 60000 }); assert.ok(r.eng.S.midDone); }); }
@@ -67,4 +67,14 @@ test('the first to join is the host and has the controls; others have to ask; on
   e.S.stars.a = 5; say('a', { do: 'reset' }); assert.deepEqual(e.S.stars, {}); assert.match(room.note.text, /reset/);
   say('a', { do: 'kick', pid: 'c' }); e.onPlayers(docs); assert.equal(docs.length, 2); assert.ok(ev.includes('removed'));
   say('a', { do: 'host', pid: 'b' }); assert.equal(room.host, 'b'); docs.splice(1, 1); e.onPlayers(docs); assert.equal(room.host, 'a'); say('a', { do: 'exit' }); assert.equal(exits, 1);
+});
+
+test('a leaderboard follows every review but the last, and fast reviews are quicker', () => {
+  for (const id of ['know', 'trivia', 'countdown']) { const a = play(id, 5, 3), b = play(id, 5, 3, { opts: { review: 'fast' } }); assert.ok(a.phases.has('board'), id); assert.ok(b.mins < a.mins, id + ' ' + a.mins + ' ' + b.mins); }
+  assert.ok(!play('heist', 4, 3).phases.has('board')); 
+});
+test('changing the speed halfway through a review takes effect at once', () => {
+  let t = 1e12; const opts = { review: 'normal' }, e = new Engine(GAMES, { opts, now: () => t, room() {}, priv() {}, setOpt: (k, v) => { opts[k] = v; } }), docs = [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }]; e.onPlayers(docs); let n = 0;
+  const say = m => { docs[0].cmd = { id: 'x' + n++, k: e.S.k, ...m }; e.onPlayers(docs); }; say({ do: 'start', game: 'trivia' }); say({ do: 'skip' }); say({ do: 'skip' }); say({ do: 'skip' }); assert.equal(e.S.phase, 'answer');
+  const full = e.S.dur; t += 1000; say({ do: 'opt', opt: 'review', v: 'fast' }); assert.ok(e.S.dur < full); assert.equal(e.S.endsAt, t - 1000 + e.S.dur); say({ do: 'opt', opt: 'review', v: 'normal' }); assert.equal(e.S.dur, full); say({ do: 'skip' }); assert.equal(e.S.phase, 'board'); say({ do: 'skip' }); assert.equal(e.S.phase, 'ask');
 });

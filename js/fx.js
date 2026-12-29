@@ -15,6 +15,11 @@ export function confetti(x, y, n) {
       c: cols[i % cols.length], rot: Math.random() * 6, vr: (Math.random() - 0.5) * 12, sz: 7 + Math.random() * 9, drag: 1.6 });
   }
 }
+/** Confetti cannons firing up and in from both bottom corners. */
+export function cannons(n) {
+  const cols = ['#ff6b5e', '#2fd0b5', '#ffc93c', '#ffffff', '#5aa9ff', '#ff8fd0'];
+  for (let i = 0; i < n; i++) { const left = i % 2, a = (-62 + Math.random() * 26) * Math.PI / 180, sp = 1100 + Math.random() * 1100; bits.push({ k: 'tinsel', x: left ? 0 : W, y: H - 40, vx: Math.cos(a) * sp * (left ? 1 : -1), vy: Math.sin(a) * sp, g: 900, life: 2.4 + Math.random() * 1.4, age: 0, c: cols[i % cols.length], rot: Math.random() * 6, vr: (Math.random() - 0.5) * 14, sz: 9 + Math.random() * 10, drag: 0.9 }); }
+}
 /** A firework: a rocket rising from the bottom that bursts at (x, y). */
 export function firework(x, y) {
   const hue = Math.floor(Math.random() * 360), n = lite ? 40 : 90;
@@ -100,6 +105,9 @@ export const SOUNDS = {
     r.swoosh(t, 0.8, 0.2, 300, 3200); for (let i = 0; i < 9; i++) r.shake(t + 0.8 * (1 - Math.pow(1 - i / 9, 1.7)), 0.03 + i * 0.008);
     if (bad) SOUNDS.womp(r, t + 0.8); else { r.kick(t + 0.8); r.chord([N.C4, N.E4, N.G4, N.C5], t + 0.8, 0.45, 0.07); [N.G5, N.C6, N.E6].forEach((f, i) => r.bell(f, t + 0.8 + i * 0.07, 0.08)); }
   },
+  board: (r, t) => { // the scores climb, then settle
+    r.swoosh(t, 0.4, 0.1); for (let i = 0; i < 8; i++) { r.marimba(STEPS[i % 5] * (i > 4 ? 2 : 1) / 2, t + 0.7 + i * 0.085, 0.13 + i * 0.012); r.shake(t + 0.7 + i * 0.085, 0.04); } r.chord([N.C4, N.G4, N.E5], t + 1.45, 0.35, 0.05); r.bell(N.C6, t + 1.45, 0.08); r.kick(t + 1.45, 0.35);
+  },
   womp: (r, t) => { r.bass(N.G3, t, 0.3, 0.32, N.F3); r.bass(N.E4 / 2, t + 0.26, 0.65, 0.36, N.C3); r.marimba(N.G4, t, 0.12); r.marimba(N.E4, t + 0.26, 0.12); },
   strike: (r, t) => { r.kick(t, 0.9); r.bass(N.G2, t, 0.45, 0.7, 72); r.marimba(N.G3, t, 0.35); r.marimba(N.G3 * 1.06, t, 0.3); r.clap(t, 0.3); },
   pop: (r, t) => { r.kick(t, 0.22); r.crash(t + 0.02, 0.05, 0.7); },
@@ -129,7 +137,7 @@ function levels() { if (!A) return; R.out.gain.value = VOL[vol.sfx]; M.out.gain.
 /** Browsers only allow sound after a tap or click on the page. */
 export function unlockSound() { try { if (!A) { A = new (window.AudioContext || window.webkitAudioContext)(); R = rig(A); M = rig(A); levels(); } A.resume(); } catch (e) { A = null; } }
 // One moment in a game can ask for several sounds. Play only the most important, and no small ones right on top of a big one.
-const RANK = { ding: 1, phase: 1, pop: 0, join: 2, drop: 2, ask: 5, womp: 3, strike: 4, yay: 4, reveal: 5, whoosh: 5, open: 6, fanfare: 6, midnight: 9 };
+const RANK = { ding: 1, phase: 1, pop: 0, join: 2, drop: 2, ask: 5, board: 4, womp: 3, strike: 4, yay: 4, reveal: 5, whoosh: 5, open: 6, fanfare: 6, midnight: 9 };
 let next = null, quiet = 0, qRank = 0;
 export function sound(kind, opt) {
   if (!soundOn || !A) return;
