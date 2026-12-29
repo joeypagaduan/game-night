@@ -1,6 +1,6 @@
 # Game Night
 
-Six party games for 2 or more people. The TV shows the game, phones are the controllers, and nobody installs anything.
+Seven party games for 2 or more people. The TV shows the game, phones are the controllers, and nobody installs anything.
 
 **Play:** open the site on the TV, choose *This is the TV*, then *Start the show*. Everyone scans the QR code. Anyone can pick a game.
 
@@ -10,6 +10,7 @@ Six party games for 2 or more people. The TV shows the game, phones are the cont
 | Who Knows Who? | Resolutions & Regrets |
 | Doodle Telephone | Draw the Year |
 | Trivia Showdown | The Year in Review |
+| Buzz In! | Buzz In! |
 | Team Heist | Save the Ball Drop |
 | 2027 Predictions | 2027 Predictions |
 
@@ -23,6 +24,7 @@ Paste `firestore.rules` into Firebase console > Firestore Database > Rules, then
 - **Options** (TV only): New Year's or anytime mode, game length, time to answer, who picks games, colors, text size, animations, music and sound volume.
 - **The host** is the first person to join. Their **⋯** button has the TV's controls: pause, skip, end, options, players, reset and close the room. Only the New Year's mode is left to the TV. If the host leaves, the next person takes over; the host or the TV can also hand it on.
 - **Reviews**: after each review but the last, an animated leaderboard shows the scores. The host's phone and the TV have a Normal / Fast switch (Review speed) during every review.
+- **Buzz In!** scoring: questions are worth 100 to 400. Typing the answer doubles it; a wrong answer costs the question's value. Typed answers forgive capitals, accents, small typos and spelled-out numbers. Like every game, only your place at the end earns stars.
 - Other phones can leave, or ask the host to end the game or remove someone.
 - The TV shows who has locked in, and who has dropped out (locked their phone, switched apps, lost connection or left).
 - If the TV page reloads, *Back to room* carries on where it was. Phones rejoin by themselves.

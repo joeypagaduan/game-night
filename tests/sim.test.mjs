@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import { Engine } from '../js/engine.js';
 import { GAMES } from '../js/games/index.js';
 import { CATS } from '../js/content/trivia.js';
+import quiz, { right, number, VALUES } from '../js/games/quiz.js';
+import { TOPICS } from '../js/content/quiz.js';
 import { code, wires, symbols } from '../js/games/heist.js';
 
 const rngOf = s => () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -14,6 +16,7 @@ function bot(p, rng, eng) { // what a phone would send
     case 'know': return ph === 'write' ? 'Thing ' + Math.floor(rng() * 9) : ph === 'pick' ? Math.floor(rng() * 4) : ph === 'vote' && b.hot !== p.id && !(v && v.knew) ? pick(b.opts.map((_, i) => i).filter(i => !v || v.own !== i)) : undefined;
     case 'doodle': return ph === 'draw' && v ? [{ c: 1, w: 5, p: [1, 2, 30, 40] }] : ph === 'guess' && v ? 'guess' : ph === 'fav' ? 0 : ph === 'live' ? (b.drawer === p.id ? [{ c: 0, w: 5, p: [1, 1] }] : ['nope', rng() < 0.7 ? eng.g.word : 'zzz']) : undefined;
     case 'trivia': return ph === 'cat' && b.picker === p.id ? pick(b.cats).i : ph === 'ask' ? { v: Math.floor(rng() * 4), ms: rng() * 9000 } : undefined;
+    case 'quiz': return ph === 'pick' ? (b.chooser === p.id ? pick(b.board.flatMap((t, c) => t.open.map((o, r) => o && { c, r })).filter(Boolean)) : undefined) : ph === 'buzz' ? (b.out.includes(p.id) || p.now < b.open ? undefined : rng() < 0.3 ? { pass: 1 } : { t: p.now }) : b.by !== p.id ? undefined : ph === 'mode' ? pick(['type', 'mc']) : ph === 'type' ? (rng() < 0.6 ? eng.g.x.a.toLowerCase() : 'nope') : ph === 'mc' && v ? Math.floor(rng() * v.opts.length) : undefined;
     case 'predict': return ph === 'write' ? { room: 'A', world: 'B' + p.id, bold: '' } : ph === 'show' && b.by !== p.id ? +(rng() < 0.5) : undefined;
     case 'heist': {
       if (ph !== 'lock') return; const g = eng.g;
@@ -77,4 +80,25 @@ test('changing the speed halfway through a review takes effect at once', () => {
   let t = 1e12; const opts = { review: 'normal' }, e = new Engine(GAMES, { opts, now: () => t, room() {}, priv() {}, setOpt: (k, v) => { opts[k] = v; } }), docs = [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }]; e.onPlayers(docs); let n = 0;
   const say = m => { docs[0].cmd = { id: 'x' + n++, k: e.S.k, ...m }; e.onPlayers(docs); }; say({ do: 'start', game: 'trivia' }); say({ do: 'skip' }); say({ do: 'skip' }); say({ do: 'skip' }); assert.equal(e.S.phase, 'answer');
   const full = e.S.dur; t += 1000; say({ do: 'opt', opt: 'review', v: 'fast' }); assert.ok(e.S.dur < full); assert.equal(e.S.endsAt, t - 1000 + e.S.dur); say({ do: 'opt', opt: 'review', v: 'normal' }); assert.equal(e.S.dur, full); say({ do: 'skip' }); assert.equal(e.S.phase, 'board'); say({ do: 'skip' }); assert.equal(e.S.phase, 'ask');
+});
+
+test('Buzz In! questions are well formed, and no wrong choice counts as right', () => TOPICS.forEach(t => { assert.equal(t.qs.length, 12, t.name); t.qs.forEach(x => { assert.equal(new Set([x.a, ...x.w]).size, 4, x.q); assert.equal(x.w.length, 3); [x.a, x.a.toUpperCase(), 'what is ' + x.a + '?', ...x.alt].forEach(a => assert.ok(right(a, x), x.q + ' ' + a)); x.w.forEach(w => assert.ok(!right(w, x), x.q + ' ' + w)); assert.ok(!right('', x) && !right('no idea', x) && !right('?', x)); }); }));
+test('typed answers are judged kindly', () => {
+  const by = a => TOPICS.flatMap(t => t.qs).find(x => x.a === a), yes = (a, ...ts) => ts.forEach(t => assert.ok(right(t, by(a)), a + ' <- ' + t)), no = (a, ...ts) => ts.forEach(t => assert.ok(!right(t, by(a)), a + ' <- ' + t));
+  yes('Italy', 'ITALY', ' italy ', 'itlay', 'Itally', 'its italy'); yes('Freddie Mercury', 'freddy mercury', 'FREDDIE MERCURRY', 'mercury'); yes('8', '8', 'eight', 'Eight legs', '8 planets', 'it is eight'); yes('206', 'two hundred and six', '206 bones'); yes('1945', 'nineteen forty five', '1945'); yes('200', '$200', 'two hundred', '200 dollars'); yes('32', '32°', 'thirty-two', 'thirty two degrees'); yes('Milky Way', 'the milky way', 'milkyway', 'Milky Way Galaxy'); yes('The Beatles', 'beatles', 'the beetles'); yes('Chickpeas', 'chick peas', 'chickpea', 'garbanzo beans'); yes('Pompeii', 'pompei'); yes('The Sun', 'sun'); yes('King John', 'john');
+  no('Italy', 'spain', 'france', 'italy or spain'); no('8', '9', 'eighty', '18', '8 or 9'); no('1945', '1944', '1954'); no('Mars', 'mark', 'venus'); no('Lion', 'tiger'); no('Red', 'blue', 'bed');
+  assert.equal(number('sixty four'), 64); assert.equal(number('one hundred'), 100); assert.equal(number('nineteen twelve'), 1912); assert.equal(number('cat'), null);
+});
+test('Buzz In! rules: first to press wins, wrong costs points and reopens, right doubles when typed and chooses next', () => {
+  let t = 1e12, room; const priv = {}, docs = ['a', 'b', 'c'].map(id => ({ id, name: id })), e = new Engine([quiz], { now: () => t, rng: rngOf(4), room: r => { room = JSON.parse(JSON.stringify(r)); }, priv: (p, v) => { priv[p] = v; } }), S = e.S; e.onPlayers(docs);
+  const send = (id, v) => { docs.find(d => d.id === id).act = { k: S.k, v }; e.onPlayers(docs); }, run = ms => { for (let x = 0; x < ms; x += 50) { t += 50; e.tick(); } }, choose = () => { const c = S.g.grid.findIndex(q => q.qs.some(Boolean)), r = S.g.grid[c].qs.findIndex(Boolean); send(S.g.chooser, { c, r }); run(800); assert.equal(S.phase, 'buzz'); }, live = () => { while (t < S.g.open) run(50); };
+  e.cmd({ do: 'start', game: 'quiz' }, 'tv'); e.advance('skip'); assert.equal(S.phase, 'pick'); S.g.chooser = 'a'; choose(); assert.ok(!JSON.stringify(room).includes('"a":"'), 'the answer stays off the phones');
+  live(); run(300); send('b', { t: t - 20 }); send('c', { t: t - 200 }); run(500); assert.equal(S.phase, 'mode'); assert.equal(S.g.by, 'c', 'the earlier press wins even if it arrives later');
+  const v = S.g.val; send('c', 'mc'); run(800); assert.equal(S.phase, 'mc'); assert.deepEqual(room.need, ['c']); const bad = S.g.opts.findIndex(o => o !== S.g.x.a), said = S.g.opts[bad]; send('c', bad); run(800);
+  assert.equal(S.phase, 'buzz'); assert.equal(S.g.pts.c, -v); assert.ok(!S.g.opts.includes(said)); live(); send('c', { t }); run(700); assert.equal(S.phase, 'buzz', 'someone who was wrong can’t buzz again');
+  send('b', { t }); run(500); assert.equal(S.g.by, 'b'); send('b', 'type'); run(800); send('b', S.g.x.a.toUpperCase()); run(800); assert.equal(S.phase, 'solved'); assert.equal(S.g.pts.b, v * 2); assert.equal(S.g.chooser, 'b');
+  run(11000); assert.equal(S.phase, 'pick'); choose(); const w = S.g.val; for (const id of ['a', 'b', 'c']) { live(); send(id, { t }); run(500); assert.equal(S.g.by, id); send(id, 'type'); run(800); send(id, 'nope'); run(800); } assert.equal(S.phase, 'solved'); assert.equal(S.g.pts.a, -w); assert.equal(S.g.pts.b, v * 2 - w); assert.equal(S.g.chooser, 'b', 'nobody got it: the same player chooses');
+  run(11000); choose(); live(); ['a', 'b', 'c'].forEach(id => send(id, { pass: 1 })); run(100); assert.equal(S.phase, 'solved'); assert.equal(S.g.chooser, 'b'); run(11000); choose(); live(); run(15000); assert.ok(['solved', 'board'].includes(S.phase)); assert.equal(S.g.pts.a, -w, 'not buzzing costs nothing');
+  while (S.phase !== 'pick') run(50); choose(); const o = S.g.open - t; e.freeze('pause'); t += 60000; e.unfreeze('pause'); assert.equal(S.g.open - t, o, 'a pause doesn’t eat the reading time');
+  live(); send('a', { t }); run(500); docs.splice(0, 1); e.onPlayers(docs); run(1500); assert.equal(S.phase, 'buzz', 'if the player who buzzed leaves, the others can go');
 });

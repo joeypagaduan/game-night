@@ -110,6 +110,8 @@ export const SOUNDS = {
   },
   womp: (r, t) => { r.bass(N.G3, t, 0.3, 0.32, N.F3); r.bass(N.E4 / 2, t + 0.26, 0.65, 0.36, N.C3); r.marimba(N.G4, t, 0.12); r.marimba(N.E4, t + 0.26, 0.12); },
   strike: (r, t) => { r.kick(t, 0.9); r.bass(N.G2, t, 0.45, 0.7, 72); r.marimba(N.G3, t, 0.35); r.marimba(N.G3 * 1.06, t, 0.3); r.clap(t, 0.3); },
+  go: (r, t) => { r.bell(N.G5, t, 0.12, 0.7); r.bell(N.C6, t + 0.09, 0.12, 0.9); r.kick(t + 0.09, 0.35); }, // buzzers unlocked
+  buzz: (r, t) => { [0, 0.11].forEach(x => { r.chord([N.G3, N.D4, N.G4], t + x, 0.07, 0.13); r.marimba(N.G4, t + x, 0.35); }); r.bell(N.G5, t + 0.24, 0.12, 1.1); r.kick(t, 0.5); },
   pop: (r, t) => { r.kick(t, 0.22); r.crash(t + 0.02, 0.05, 0.7); },
   fanfare: (r, t) => {
     const C = [N.C4, N.E4, N.G4, N.C5], F = [N.F3, N.C4, N.F4, N.A4], G = [N.G3, N.D4, N.G4, N.D5];
@@ -137,7 +139,7 @@ function levels() { if (!A) return; R.out.gain.value = VOL[vol.sfx]; M.out.gain.
 /** Browsers only allow sound after a tap or click on the page. */
 export function unlockSound() { try { if (!A) { A = new (window.AudioContext || window.webkitAudioContext)(); R = rig(A); M = rig(A); levels(); } A.resume(); } catch (e) { A = null; } }
 // One moment in a game can ask for several sounds. Play only the most important, and no small ones right on top of a big one.
-const RANK = { ding: 1, phase: 1, pop: 0, join: 2, drop: 2, ask: 5, board: 4, womp: 3, strike: 4, yay: 4, reveal: 5, whoosh: 5, open: 6, fanfare: 6, midnight: 9 };
+const RANK = { ding: 1, phase: 1, pop: 0, join: 2, drop: 2, ask: 5, board: 4, go: 3, buzz: 4, womp: 3, strike: 4, yay: 4, reveal: 5, whoosh: 5, open: 6, fanfare: 6, midnight: 9 };
 let next = null, quiet = 0, qRank = 0;
 export function sound(kind, opt) {
   if (!soundOn || !A) return;

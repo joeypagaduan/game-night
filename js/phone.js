@@ -75,10 +75,10 @@ export async function start(app, fb, code) {
     }
     if (p === 'board') {
       const r = room.pub.rows.find(x => x.id === id); if (!r) return set('board' + room.k, wait('📊', 'Look at the TV')); const up = r.from - r.place;
-      return set('board' + room.k, wait(r.place === 1 ? '👑' : up > 0 && !room.pub.first ? '🚀' : '📊', 'You’re ' + NTH(r.place), r.pts + ' points' + (r.pts > r.was ? ' (+' + (r.pts - r.was) + ')' : '') + (up > 0 && !room.pub.first ? ' · up ' + up : '')));
+      return set('board' + room.k, wait(r.place === 1 && r.pts > 0 ? '👑' : up > 0 && !room.pub.first ? '🚀' : '📊', 'You’re ' + NTH(r.place), r.pts + ' points' + (r.pts > r.was ? ' (+' + (r.pts - r.was) + ')' : r.pts < r.was ? ' (−' + (r.was - r.pts) + ')' : '') + (up > 0 && !room.pub.first ? ' · up ' + up : '')));
     }
     if (room.review && id in room.win) { // you got it right
-      const n = room.win[id], late = p === 'reveal' || p === 'answer' ? 800 : 0;
+      const n = room.win[id], late = p === 'reveal' || p === 'answer' || p === 'solved' ? 800 : 0;
       return set('win' + room.k, '<div class="yay" style="--late:' + late + 'ms">' + bits() + '<div class="ring"></div><div class="ic">' + ['🎉', '🥳', '🌟', '🏆', '🔥'][room.k % 5] + '</div><h2>' + CHEERS[room.k % CHEERS.length] + '</h2>' + (n ? '<p>+' + n + '</p>' : '') + '</div>', () => { if (navigator.vibrate) setTimeout(() => navigator.vibrate([40, 60, 40, 60, 120]), late); });
     }
     const x = ctx(); if (!x.ready) return;

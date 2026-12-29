@@ -20,7 +20,7 @@ function applyLook() {
 function opening(app) {
   return new Promise(res => {
     const skip = () => { if (ok) end(); }, nav = createNav({ layer: () => null, press: skip, back: skip, menu: skip }); let ok = false;
-    const by = 'whathappened', icons = ['⏱️', '🕵️', '🎨', '🧠', '🔐'], timers = [];
+    const by = 'whathappened', icons = ['⏱️', '🕵️', '🎨', '🔔', '🔐'], timers = [];
     app.innerHTML = '<div class="stage opening"><div class="rays"></div><div class="oicons">' + icons.map((x, i) => '<i style="--i:' + i + '">' + x + '</i>').join('') + '</div><h1 class="logo" aria-label="Game Night">' + logo('Game Night') + '</h1><p class="credit">coded by <b></b><u></u></p><canvas></canvas></div>';
     const st = app.firstChild, fit = () => { st.style.transform = 'translate(-50%,-50%) scale(' + Math.min(innerWidth / 1920, innerHeight / 1080) + ')'; }; fit();
     const b = st.querySelector('.credit b'), at = (ms, f) => timers.push(setTimeout(f, ms)), end = () => { timers.forEach(clearTimeout); removeEventListener('pointerdown', end); nav.stop(); res(); };
@@ -73,7 +73,7 @@ async function session(app, fb, again) {
       FX.sound(type === 'back' ? 'join' : 'drop');
     },
     setOpt: (id, v) => { const o = OPTS.find(x => x.id === id); if (o && !o.tv && o.v.some(x => x[0] === v)) { opts[id] = v; applyLook(); FX.sound('ok'); last = ''; eng.rescale(); eng.dirty = true; if (id === 'review' && eng.isReview()) nav.focus('main', 'r-' + v); } }, exit: () => exit(),
-    sfx: (n, opt) => { FX.sound(n, opt); if (n === 'reveal' && !opt) setTimeout(() => { const w = Object.keys((S.g || {}).win || {}).length, all = S.g && w >= eng.ps().length - (S.game === 'know' ? 1 : 0); FX.cannons(70 + 30 * Math.min(w, 5)); if (all && w > 1) FX.fireworksShow(3); }, 800); if (n === 'strike') main.animate([0, -22, 18, -12, 7, 0].map(x => ({ transform: 'translateX(' + x + 'px)' })), 420); if (n === 'fanfare') { FX.confetti(480, 420); FX.confetti(1440, 420); } if (n === 'yay') { FX.confetti(960, 380, 60); FX.cannons(90); } if (n === 'midnight') { FX.fireworksShow(50); FX.confetti(960, 300, 260); } },
+    sfx: (n, opt) => { FX.sound(n, opt); if (n === 'reveal' && !opt) setTimeout(() => { const w = Object.keys((S.g || {}).win || {}).length, all = S.g && S.game !== 'quiz' && w >= eng.ps().length - (S.game === 'know' ? 1 : 0); FX.cannons(70 + 30 * Math.min(w, 5)); if (all && w > 1) FX.fireworksShow(3); }, 800); if (n === 'strike') main.animate([0, -22, 18, -12, 7, 0].map(x => ({ transform: 'translateX(' + x + 'px)' })), 420); if (n === 'fanfare') { FX.confetti(480, 420); FX.confetti(1440, 420); } if (n === 'yay') { FX.confetti(960, 380, 60); FX.cannons(90); } if (n === 'midnight') { FX.fireworksShow(50); FX.confetti(960, 300, 260); } },
     draw: () => { if (mounted) draw(); }
   };
   const eng = new Engine(GAMES, io, saved && saved.S), S = eng.S;
@@ -97,20 +97,20 @@ async function session(app, fb, again) {
   /** Who got it right, leaping along the bottom of a review. */
   function cheer() {
     const w = S.g.win || {}, ids = Object.keys(w).filter(id => S.players[id]), n = ids.length, all = n >= eng.ps().length - (S.game === 'know' ? 1 : 0);
-    if (!n) return ['reveal', 'answer'].includes(S.phase) && S.g.opts ? '<div class="cheer none"><b>' + (S.game === 'know' && !S.g.two ? 'Nobody spotted it!' : 'Nobody got that one!') + '</b></div>' : '';
-    const word = S.game === 'countdown' ? 'Nailed it!' : S.phase === 'best' ? 'Take a bow!' : S.game === 'doodle' ? 'Got it!' : n === 1 && eng.ps().length > 2 ? 'Only one got it!' : all && n > 1 ? 'Everybody got it!' : 'Correct!';
+    if (!n) return ['reveal', 'answer', 'solved'].includes(S.phase) && S.g.opts ? '<div class="cheer none"><b>' + (S.game === 'know' && !S.g.two ? 'Nobody spotted it!' : 'Nobody got that one!') + '</b></div>' : '';
+    const word = S.game === 'quiz' ? (S.g.typed ? 'Double points!' : 'Correct!') : S.game === 'countdown' ? 'Nailed it!' : S.phase === 'best' ? 'Take a bow!' : S.game === 'doodle' ? 'Got it!' : n === 1 && eng.ps().length > 2 ? 'Only one got it!' : all && n > 1 ? 'Everybody got it!' : 'Correct!';
     return '<div class="cheer"><b>' + [...word].map((ch, i) => ch === ' ' ? ' ' : '<span style="--i:' + i + '">' + ch + '</span>').join('') + '</b><div>' + ids.slice(0, 8).map((id, i) => '<div class="leap" style="--i:' + i + '">' + face(eng, id) + (w[id] ? '<em>+' + w[id] + '</em>' : '') + '</div>').join('') + '</div></div>';
   }
   /** Drawn where everyone ends up; settle() then starts them from where they were. */
   function board() {
     const { rows } = S.g.board, max = Math.max(1, ...rows.map(r => r.pts)), h = Math.min(104, Math.floor(700 / rows.length));
     return '<h2 class="btitle">Leaderboard</h2><div class="board" style="--h:' + h + 'px;height:' + h * rows.length + 'px">' + rows.map((r, i) => '<span class="slot" style="--y:' + i + '">' + r.place + '</span>').join('') + rows.map((r, i) => {
-      const up = r.from - r.place; return '<div class="br' + (r.place === 1 && r.pts ? ' top' : '') + '" data-was="' + r.was + '" data-id="' + r.id + '" style="--y:' + i + ';--w:' + (r.pts / max).toFixed(3) + ';--c:' + ((S.players[r.id] || {}).color || '#fff') + '"><div class="bar"></div>' + face(eng, r.id) + (r.place === 1 && r.pts ? '<i class="crown">👑</i>' : '') + (up > 0 && !S.g.board.first ? '<i class="climb">▲ ' + up + '</i>' : '') + '<em class="gain">' + (r.pts > r.was ? '+' + (r.pts - r.was) : '') + '</em><b data-p="' + r.id + '" data-from="' + r.was + '">' + r.pts + '</b></div>';
+      const up = r.from - r.place; return '<div class="br' + (r.place === 1 && r.pts > 0 ? ' top' : '') + '" data-was="' + r.was + '" data-id="' + r.id + '" style="--y:' + i + ';--w:' + Math.max(0, r.pts / max).toFixed(3) + ';--c:' + ((S.players[r.id] || {}).color || '#fff') + '"><div class="bar"></div>' + face(eng, r.id) + (r.place === 1 && r.pts > 0 ? '<i class="crown">👑</i>' : '') + (up > 0 && !S.g.board.first ? '<i class="climb">▲ ' + up + '</i>' : '') + '<em class="gain' + (r.pts < r.was ? ' loss' : '') + '">' + (r.pts > r.was ? '+' + (r.pts - r.was) : r.pts < r.was ? '−' + (r.was - r.pts) : '') + '</em><b data-p="' + r.id + '" data-from="' + r.was + '">' + r.pts + '</b></div>';
     }).join('') + '</div>';
   }
   function settle() {
     const el = main.querySelector('.board'); if (!el) return; const rs = [...el.querySelectorAll('.br')], end = rs.map(r => [r.style.getPropertyValue('--y'), r.style.getPropertyValue('--w')]), max = Math.max(1, ...S.g.board.rows.map(r => r.pts));
-    rs.slice().sort((a, b) => b.dataset.was - a.dataset.was).forEach((r, i) => { r.style.setProperty('--y', i); r.style.setProperty('--w', (r.dataset.was / max).toFixed(3)); }); el.getBoundingClientRect(); el.classList.add('go');
+    rs.slice().sort((a, b) => b.dataset.was - a.dataset.was).forEach((r, i) => { r.style.setProperty('--y', i); r.style.setProperty('--w', Math.max(0, r.dataset.was / max).toFixed(3)); }); el.getBoundingClientRect(); el.classList.add('go');
     setTimeout(() => { if (el.isConnected) rs.forEach((r, i) => { r.style.setProperty('--y', end[i][0]); r.style.setProperty('--w', end[i][1]); }); }, 700);
   }
   /* ----- menus ----- */
@@ -190,8 +190,8 @@ async function session(app, fb, again) {
   let pts = {};
   function countUp() {
     main.querySelectorAll('[data-p]').forEach(el => {
-      const to = +el.textContent, id = el.dataset.p, from = Math.min(el.dataset.from ? +el.dataset.from : pts[id] || 0, to); pts[id] = to; if (from === to) return;
-      const wait = S.phase === 'reveal' || S.phase === 'answer' ? 1300 : S.phase === 'board' ? 700 : 500, t0 = performance.now() + wait; el.textContent = from;
+      const to = +el.textContent, id = el.dataset.p, from = el.dataset.from ? +el.dataset.from : Math.min(pts[id] || 0, to); pts[id] = to; if (from === to) return;
+      const wait = S.phase === 'reveal' || S.phase === 'answer' || S.phase === 'solved' ? 1300 : S.phase === 'board' ? 700 : 500, t0 = performance.now() + wait; el.textContent = from;
       const go = t => { if (!el.isConnected) return; const x = Math.max(0, Math.min(1, (t - t0) / 700)); el.textContent = Math.round(from + (to - from) * (1 - (1 - x) ** 3)); if (x < 1) requestAnimationFrame(go); else el.animate([{ transform: 'scale(1.5)' }, { transform: 'none' }], 260); };
       requestAnimationFrame(go);
     });
@@ -231,7 +231,7 @@ async function session(app, fb, again) {
     if (S.phase === 'lobby' && few !== eng.ids().length < 2) { few = !few; if (!few) nav.focus('main', null); } // the games just became available
     drawMenu(); nav.paint();
     const foot = menuEl.firstChild ? '✕ Choose   ○ Back' + (page === 'options' ? '   ◀ ▶ Change' : '') : eng.isReview() ? '◀ ▶ ✕ Review speed   OPTIONS Menu' : playing() ? 'OPTIONS Menu' : '✕ Choose   OPTIONS Menu', f = stage.querySelector('footer'); if (f.textContent !== foot) f.textContent = foot;
-    FX.setMusic(S.mid || closed || S.why.pause ? null : !playing() ? 'lobby' : S.game === 'countdown' ? null : S.game === 'heist' || eng.waiting() ? 'think' : null); // quiet during reveals, so they land
+    FX.setMusic(S.mid || closed || S.why.pause ? null : !playing() ? 'lobby' : S.game === 'countdown' ? null : S.game === 'heist' || (S.game === 'quiz' && !eng.isReview()) || eng.waiting() ? 'think' : null); // quiet during reveals, so they land
   }
   let lastN = '';
   function frame() {
