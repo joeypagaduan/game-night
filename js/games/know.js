@@ -42,7 +42,9 @@ export default {
         const o = opts.find(o => !o.real && same(o.t, t)); if (o) o.by.push(id); else if (opts.length < 8) opts.push({ t, by: [id] });
       });
       c.shuffle(g.d).forEach(t => { if (opts.length < 4 && !opts.some(o => same(o.t, t))) opts.push({ t, by: [], app: true }); });
-      g.opts = c.shuffle(opts); return c.go('vote', 40);
+      g.opts = c.shuffle(opts);
+      if (!c.ps().some(id => id !== g.hot && !g.knew.includes(id))) { g.opts.forEach(o => { o.v = []; }); c.sfx('reveal'); return c.go('reveal', 6 + g.opts.length * 0.6); } // everyone wrote the real answer: nobody left to vote
+      return c.go('vote', 40);
     }
     if (c.phase === 'vote') {
       g.opts.forEach(o => { o.v = []; });

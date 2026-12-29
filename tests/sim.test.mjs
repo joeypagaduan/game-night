@@ -183,3 +183,10 @@ test('questions don’t come back until the rest have been asked, across both tr
   }
   assert.ok(new Set(seen.keys()).size === 12 * 4 * 7); const e = new Engine(GAMES, { now: () => 0, rng: rngOf(1), room() {}, priv() {} }), L = Array.from({ length: 10 }, (_, i) => 'q' + i), first = [...e.pick('x', L, 5), ...e.pick('x', L, 5)]; assert.equal(new Set(first).size, 10); const again = e.pick('x', L, 2); assert.ok(again.every(x => first.slice(0, 5).includes(x)), 'then the ones from longest ago'); assert.equal(e.S.used.x.length, 10); assert.equal(e.pick('x', L, 99).length, 10); assert.ok(JSON.stringify(used).length < 12000);
 });
+
+test('everyone writing the real answer goes straight to the reveal', () => {
+  let t = 1e12; const e = new Engine(GAMES, { now: () => t, rng: rngOf(3), room() {}, priv() {} }), S = e.S, ids = ['a', 'b', 'c'];
+  e.onPlayers(ids.map(id => ({ id, name: id, hb: t }))); e.cmd({ do: 'start', game: 'know' }, 'tv'); e.advance('skip'); assert.equal(S.phase, 'write');
+  ids.forEach(id => { S.acts[id] = 'Pizza'; }); e.advance('time'); assert.equal(S.phase, 'reveal'); assert.equal(S.g.knew.length, 2); assert.ok(S.g.opts.every(o => Array.isArray(o.v)));
+  e.flush && e.flush();
+});
