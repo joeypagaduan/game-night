@@ -78,7 +78,7 @@ export async function start(app, fb, code) {
     if (boss() !== wasHost) { wasHost = boss(); menu = false; const f = 'gn_host_' + code; if (wasHost && !sessionStorage.getItem(f)) { sessionStorage.setItem(f, 1); note = { icon: '👑', text: 'You’re the host!', sub: 'Tap ⋯ any time to pause, skip, end a game, change options or close the room.' }; noteId = 'host'; noteT = Date.now() + 12000; } if (!wasHost) sessionStorage.removeItem(f); }
     const p = room.phase; veils();
     if (p === 'lobby') return lobby();
-    if (p === 'stand') { const t = tonight(); return set('stand' + room.k, wait(t.place === 1 ? '👑' : '⭐', 'You’re ' + NTH(t.place) + ' tonight', t.stars + ' ★ so far')); }
+    if (p === 'stand') { const t = tonight(), r = room.pub && room.pub.rows.find(x => x.id === id), d = r && !room.pub.first ? r.from - r.place : 0; return set('stand' + room.k, wait(t.place === 1 ? '👑' : d > 0 ? '🚀' : '⭐', 'You’re ' + NTH(t.place) + ' tonight', t.stars + ' ★ so far' + shift(d))); }
     if (p === 'crown') { // nothing is given away before the TV announces it
       const C = room.pub, i = C.rows.findIndex(r => r.id === id), r = C.rows[i], out = r && i >= C.rows.length - C.n, last = C.n === C.rows.length;
       if (!out) return set('awards' + room.k + C.rolling, wait(C.rolling ? '🥁' : '🎬', C.rolling ? 'It’s down to the champion…' : 'The awards are starting', 'Watch the TV. Your moment is coming.'));
@@ -91,11 +91,11 @@ export async function start(app, fb, code) {
     if (p === 'intro') return set('intro' + room.k, wait(G.icon, esc(room.nye ? G.nyeName : G.name), 'How to play is on the TV.') + '<button class="btn" data-go>Skip the instructions</button>', () => { body.querySelector('[data-go]').onclick = () => cmd({ do: 'go' }); });
     if (p === 'over') {
       const r = room.pub, i = r.rows.find(x => x.id === id), l = r.link.trim();
-      return set('over' + room.k + l, wait(r.coop ? '🤝' : i && i.place === 1 ? '🏆' : '🎉', r.title ? esc(r.title) : i ? (i.place === 1 ? 'You won!' : 'You came ' + ['', '1st', '2nd', '3rd'][i.place] || i.place + 'th') : 'Game over', i ? '+' + i.stars + ' ★' + (r.coop ? '' : ' · ' + i.pts + ' points') : '') + (l ? '<a class="btn" target="_blank" href="' + esc(capsuleLink(l)) + '">Open the predictions link</a>' : '') + '<button class="btn alt mid" data-go>' + (room.plan ? 'Continue' : 'Back to the games') + '</button>', () => { body.querySelector('[data-go]').onclick = () => cmd({ do: 'go' }); });
+      return set('over' + room.k + l, wait(r.coop ? '🤝' : i && i.place === 1 ? '🏆' : '🎉', r.title ? esc(r.title) : i ? (i.place === 1 ? 'You won!' : 'You came ' + ['', '1st', '2nd', '3rd'][i.place] || i.place + 'th') : 'Game over', i ? '+' + i.stars + ' ★' + (r.coop ? '' : ' · ' + i.pts + ' points') : '') + (l ? '<a class="btn" target="_blank" href="' + esc(capsuleLink(l)) + '">Open the predictions link</a>' : '') + '<button class="btn alt mid" data-go>' + 'Continue' + '</button>', () => { body.querySelector('[data-go]').onclick = () => cmd({ do: 'go' }); });
     }
     if (p === 'board') {
       const r = room.pub.rows.find(x => x.id === id); if (!r) return set('board' + room.k, wait('📊', 'Look at the TV')); const up = r.from - r.place;
-      return set('board' + room.k, wait(r.place === 1 && r.pts > 0 ? '👑' : up > 0 && !room.pub.first ? '🚀' : '📊', 'You’re ' + NTH(r.place), r.pts + ' points' + (r.pts > r.was ? ' (+' + (r.pts - r.was) + ')' : r.pts < r.was ? ' (−' + (r.was - r.pts) + ')' : '') + (up > 0 && !room.pub.first ? ' · up ' + up : '')));
+      return set('board' + room.k, wait(r.place === 1 && r.pts > 0 ? '👑' : up > 0 && !room.pub.first ? '🚀' : '📊', 'You’re ' + NTH(r.place), r.pts + ' points' + (r.pts > r.was ? ' (+' + (r.pts - r.was) + ')' : r.pts < r.was ? ' (−' + (r.was - r.pts) + ')' : '') + shift(room.pub.first ? 0 : up)));
     }
     if (room.review && id in room.win) { // you got it right
       const n = room.win[id], late = p === 'reveal' || p === 'answer' || p === 'solved' ? 800 : 0;
@@ -111,6 +111,7 @@ export async function start(app, fb, code) {
     if (!el.firstChild) { el.innerHTML = '<p>Review speed</p>' + speed(room.opts.review, 'data-r'); el.querySelectorAll('[data-r]').forEach(b => { b.onclick = () => { const v = b.dataset.r.slice(2); el.querySelector('.speed').classList.toggle('fast', v === 'fast'); if (navigator.vibrate) navigator.vibrate(12); cmd({ do: 'opt', opt: 'review', v }); }; }); }
     el.querySelector('.speed').classList.toggle('fast', room.opts.review === 'fast'); el.querySelectorAll('[data-r]').forEach(b => b.setAttribute('aria-pressed', b.dataset.r === 'r-' + room.opts.review));
   }
+  const shift = d => d ? d > 0 ? ' · ▲ up ' + d : ' · ▼ down ' + -d : '';
   const CHEERS = ['Correct!', 'You got it!', 'Nailed it!', 'Yes!', 'Brilliant!', 'Spot on!'], NTH = n => n + (n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
   const bits = () => '<div class="bits">' + Array.from({ length: 34 }, (_, i) => '<i style="--x:' + Math.round(Math.random() * 100) + ';--d:' + (Math.random() * 0.5).toFixed(2) + 's;--r:' + Math.round(Math.random() * 720 - 360) + 'deg;--h:' + (40 + Math.round(Math.random() * 45)) + ';background:' + ['#ff6b5e', '#2fd0b5', '#ffc93c', '#fff', '#5aa9ff', '#ff8fd0'][i % 6] + '"></i>').join('') + '</div>';
   let veilKey = '';

@@ -80,7 +80,7 @@ export default {
     const g = c.g, a = c.acts[g.by];
     if (c.phase === 'pick') {
       const left = cells(g), v = c.acts[g.chooser], at = left.find(x => v && x.c === v.c && x.r === v.r) || left[c.rnd(left.length)], t = g.grid[at.c];
-      g.x = t.qs[at.r]; t.qs[at.r] = null; g.val = VALUES[at.r]; g.topic = { name: t.name, icon: t.icon }; g.opts = c.shuffle([g.x.a, ...g.x.w]); g.out = []; g.tries = []; g.win = {}; g.typed = false; g.said = '';
+      g.prev = { ...g.pts }; g.x = t.qs[at.r]; t.qs[at.r] = null; g.val = VALUES[at.r]; g.topic = { name: t.name, icon: t.icon }; g.opts = c.shuffle([g.x.a, ...g.x.w]); g.out = []; g.tries = []; g.win = {}; g.typed = false; g.said = '';
       return open(c, false);
     }
     if (c.phase === 'buzz') {

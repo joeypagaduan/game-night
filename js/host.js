@@ -2,7 +2,7 @@
 import { Engine } from './engine.js';
 import { GAMES } from './games/index.js';
 import { esc, joinLink, capsuleLink, qrSvg, keepAwake, toast } from './util.js';
-import { face, big, speed } from './ui.js';
+import { face, big, speed, moved } from './ui.js';
 import * as AWARDS from './awards.js';
 import { createNav } from './nav.js';
 import * as PLAN from './plan.js';
@@ -109,7 +109,7 @@ async function session(app, fb, again) {
   function results() {
     const res = S.result, r = res.rows, link = res.link && res.link.trim();
     return big(S.tie ? 'Tie-breaker' : res.coop ? 'Team result' : 'Winner', res.title ? esc(res.title) : r[0] ? r.filter(x => x.place === 1).slice(0, 3).map(x => face(eng, x.id)).join(' ') : '', esc(res.note)) +
-      '<div class="resrow">' + (link ? qrSvg(capsuleLink(link)) : '') + '<div class="rows">' + r.slice(0, 8).map((x, i) => '<div class="rw" style="--i:' + i + '">' + face(eng, x.id) + '<span>' + (res.coop ? '' : x.pts + ' points') + '</span><b>+' + x.stars + ' ★</b></div>').join('') + '</div></div><div class="acts">' + btn('go', S.tie || (S.plan && !eng.nextUp()) ? '👑 On to the awards' : S.plan ? 'See the standings' : 'Back to the games', '', 'data-first') + (S.plan ? '' : btn('replay', 'Play again')) + '</div>';
+      '<div class="resrow">' + (link ? qrSvg(capsuleLink(link)) : '') + '<div class="rows' + (res.coop ? '' : ' ranked') + '">' + r.slice(0, 8).map((x, i) => '<div class="rw" data-was="' + x.was + '" data-mv="' + (res.first ? 0 : x.from - x.place) + '" style="--i:' + i + '"><div>' + face(eng, x.id) + (res.coop ? '' : moved(x, res.first)) + '</div><span>' + (res.coop ? '' : '<i data-p="' + x.id + '" data-from="' + x.was + '">' + x.pts + '</i> points') + '</span><b>+' + x.stars + ' ★</b></div>').join('') + '</div></div><div class="acts">' + btn('go', S.tie || (S.plan && !eng.nextUp()) ? '👑 On to the awards' : 'See the standings', '', 'data-first') + (S.plan ? '' : btn('replay', 'Play again')) + '</div>';
   }
   /** Who got it right, leaping along the bottom of a review. */
   function cheer() {
@@ -118,17 +118,26 @@ async function session(app, fb, again) {
     const word = S.game === 'quiz' ? (S.g.typed ? 'Double points!' : 'Correct!') : S.game === 'countdown' ? 'Nailed it!' : S.phase === 'best' ? 'Take a bow!' : S.game === 'doodle' ? 'Got it!' : n === 1 && eng.ps().length > 2 ? 'Only one got it!' : all && n > 1 ? 'Everybody got it!' : 'Correct!';
     return '<div class="cheer"><b>' + [...word].map((ch, i) => ch === ' ' ? ' ' : '<span style="--i:' + i + '">' + ch + '</span>').join('') + '</b><div>' + ids.slice(0, 8).map((id, i) => '<div class="leap" style="--i:' + i + '">' + face(eng, id) + (w[id] ? '<em>+' + w[id] + '</em>' : '') + '</div>').join('') + '</div></div>';
   }
-  /** Drawn where everyone ends up; settle() then starts them from where they were. */
   function board() {
-    const st = S.phase === 'stand', B = st ? S.stand : S.g.board, { rows } = B, star = st ? ' ★' : '', max = Math.max(1, ...rows.map(r => r.pts)), h = Math.min(104, Math.floor(700 / rows.length));
-    return '<h2 class="btitle">' + (st ? 'After game ' + B.n + ' of ' + B.of : 'Leaderboard') + '</h2><div class="board" style="--h:' + h + 'px;height:' + h * rows.length + 'px">' + rows.map((r, i) => '<span class="slot" style="--y:' + i + '">' + r.place + '</span>').join('') + rows.map((r, i) => {
-      const up = r.from - r.place; return '<div class="br' + (r.place === 1 && r.pts > 0 ? ' top' : '') + '" data-was="' + r.was + '" data-id="' + r.id + '" style="--y:' + i + ';--w:' + Math.max(0, r.pts / max).toFixed(3) + ';--c:' + ((S.players[r.id] || {}).color || '#fff') + '"><div class="bar"></div>' + face(eng, r.id) + (r.place === 1 && r.pts > 0 ? '<i class="crown">👑</i>' : '') + (up > 0 && !B.first ? '<i class="climb">▲ ' + up + '</i>' : '') + '<em class="gain' + (r.pts < r.was ? ' loss' : '') + '">' + (r.pts > r.was ? '+' + (r.pts - r.was) : r.pts < r.was ? '−' + (r.was - r.pts) : '') + '</em><b data-p="' + r.id + '" data-from="' + r.was + '">' + r.pts + '</b>' + (st ? '<u>★</u>' : '') + '</div>';
-    }).join('') + '</div>' + (st ? '<div class="acts">' + btn('go', 'Next: ' + esc(title(eng.games[eng.nextUp().g])), '', 'data-first') + '</div>' : '');
+    const st = S.phase === 'stand', B = st ? S.stand : S.g.board, { rows } = B, next = eng.nextUp(), max = Math.max(1, ...rows.map(r => r.pts)), h = Math.min(104, Math.floor(700 / rows.length));
+    return '<h2 class="btitle">' + (!st ? 'Leaderboard' : B.of ? 'After game ' + B.n + ' of ' + B.of : 'Tonight’s standings') + '</h2><div class="board" style="--h:' + h + 'px;height:' + h * rows.length + 'px">' + rows.map((r, i) => '<span class="slot" style="--y:' + i + '">' + r.place + '</span>').join('') + rows.map((r, i) =>
+      '<div class="br' + (r.place === 1 && r.pts > 0 ? ' top' : '') + '" data-was="' + r.was + '" data-mv="' + (B.first ? 0 : r.from - r.place) + '" data-w0="' + Math.min(1, Math.max(0, r.was / max)).toFixed(3) + '" style="--y:' + i + ';--w:' + Math.max(0, r.pts / max).toFixed(3) + ';--c:' + ((S.players[r.id] || {}).color || '#fff') + '"><div class="bar"></div>' + face(eng, r.id) + (r.place === 1 && r.pts > 0 ? '<i class="crown">👑</i>' : '') + moved(r, B.first) + '<em class="gain' + (r.pts < r.was ? ' loss' : '') + '">' + (r.pts > r.was ? '+' + (r.pts - r.was) : r.pts < r.was ? '−' + (r.was - r.pts) : '') + '</em><b data-p="' + r.id + '" data-from="' + r.was + '">' + r.pts + '</b>' + (st ? '<u>★</u>' : '') + '</div>'
+    ).join('') + '</div>' + (st ? '<div class="acts">' + btn('go', next ? 'Next: ' + esc(title(eng.games[next.g])) : 'Back to the games', '', 'data-first') + '</div>' : '');
   }
+  /** Scores are drawn in their new order. Starts everyone where they were, lets the points land, then moves them. */
   function settle() {
-    const el = main.querySelector('.board'); if (!el) return; const rs = [...el.querySelectorAll('.br')], end = rs.map(r => [r.style.getPropertyValue('--y'), r.style.getPropertyValue('--w')]), max = Math.max(1, ...(S.phase === 'stand' ? S.stand : S.g.board).rows.map(r => r.pts));
-    rs.slice().sort((a, b) => b.dataset.was - a.dataset.was).forEach((r, i) => { r.style.setProperty('--y', i); r.style.setProperty('--w', Math.max(0, r.dataset.was / max).toFixed(3)); }); el.getBoundingClientRect(); el.classList.add('go');
-    setTimeout(() => { if (el.isConnected) rs.forEach((r, i) => { r.style.setProperty('--y', end[i][0]); r.style.setProperty('--w', end[i][1]); }); }, 700);
+    const box = main.querySelector('.board, .rows.ranked, .scorerow'); if (!box) return;
+    const els = [...box.querySelectorAll('[data-was]')], old = els.slice().sort((a, b) => b.dataset.was - a.dataset.was), at = () => new Map(els.map(e => [e, [e.offsetLeft, e.offsetTop]])), calm = opts.motion === 'calm', wait = 1100, ms = 900; let from, to;
+    if (box.matches('.board')) { const h = parseFloat(box.style.getPropertyValue('--h')); from = new Map(old.map((e, i) => [e, [0, i * h]])); to = new Map(els.map((e, i) => [e, [0, i * h]])); }
+    else { box.append(...old); from = at(); box.append(...els); to = at(); }
+    els.forEach(e => {
+      const [x, y] = from.get(e), [X, Y] = to.get(e), mv = +e.dataset.mv, bar = e.querySelector('.bar'), w = e.style.getPropertyValue('--w');
+      if (bar) bar.animate([{ transform: 'scaleX(' + e.dataset.w0 + ')' }, { transform: 'scaleX(' + w + ')' }], { duration: 700, delay: 500, easing: 'cubic-bezier(.2,.9,.3,1)', fill: 'backwards' });
+      if (x !== X || y !== Y) e.animate([{ translate: x - X + 'px ' + (y - Y) + 'px' }, { translate: '0px 0px' }], { duration: ms, delay: wait, easing: 'cubic-bezier(.45,.05,.25,1.12)', fill: 'backwards' });
+      if (mv && !calm) { const s = mv > 0 ? 1.07 : 0.93, on = { scale: s, zIndex: mv > 0 ? 5 : 1, boxShadow: '0 0 0 6px ' + (mv > 0 ? '#2fd0b5, 0 20px 60px rgba(47,208,181,.6)' : '#ff6b5e, 0 0 30px rgba(255,107,94,.4)') }, off = { scale: 1, zIndex: mv > 0 ? 5 : 1, boxShadow: '0 0 0 0 transparent, 0 0 0 transparent' }; e.animate([off, { ...on, offset: 0.2 }, { ...on, offset: 0.75 }, off], { duration: ms + 350, delay: wait - 150 }); }
+    });
+    if (els.some(e => +e.dataset.mv)) FX.sound('move');
+    const lead = els[0]; if (lead && +lead.dataset.mv > 0 && !calm) setTimeout(() => { if (!lead.isConnected) return; const a = lead.getBoundingClientRect(), s = stage.getBoundingClientRect(), k = 1080 / s.height; FX.confetti((a.left + a.width / 2 - s.left) * k, (a.top - s.top) * k, 50); }, wait + ms); // a new leader
   }
   /* ----- menus ----- */
   const optVal = o => o.id === 'mode' ? (S.nye ? 'nye' : 'any') : opts[o.id];
@@ -216,7 +225,7 @@ async function session(app, fb, again) {
   function countUp() {
     main.querySelectorAll('[data-p]').forEach(el => {
       const to = +el.textContent, id = el.dataset.p, from = el.dataset.from ? +el.dataset.from : pts[id] || 0; pts[id] = to; if (from === to) return;
-      const wait = S.phase === 'reveal' || S.phase === 'answer' || S.phase === 'solved' ? 1300 : S.phase === 'board' || S.phase === 'stand' ? 700 : 500, t0 = performance.now() + wait; el.textContent = from;
+      const wait = S.phase === 'reveal' || S.phase === 'answer' || S.phase === 'solved' ? 1300 : 500, t0 = performance.now() + wait; el.textContent = from;
       const go = t => { if (!el.isConnected) return; const x = Math.max(0, Math.min(1, (t - t0) / 700)); el.textContent = Math.round(from + (to - from) * (1 - (1 - x) ** 3)); if (x < 1) requestAnimationFrame(go); else el.animate([{ transform: 'scale(1.5)' }, { transform: 'none' }], 260); };
       requestAnimationFrame(go);
     });
@@ -246,7 +255,7 @@ async function session(app, fb, again) {
     if (lastK !== S.k) { // a new screen
       if (S.phase === 'intro' && lastK !== -1) wipe(G.icon);
       if (S.phase === 'intro' || S.phase === 'lobby') pts = {};
-      const wasRev = main.classList.contains('review'); lastK = S.k; last = h; main.innerHTML = h; main.className = 'enter p-' + S.phase + ' g-' + (S.game || 'none') + (rev ? ' review' + (wasRev ? ' still' : '') : ''); shrink(); countUp(); if (S.phase === 'board' || S.phase === 'stand') settle(); if (rev && !wasRev) nav.focus('main', 'r-' + opts.review);
+      const wasRev = main.classList.contains('review'); lastK = S.k; last = h; main.innerHTML = h; main.className = 'enter p-' + S.phase + ' g-' + (S.game || 'none') + (rev ? ' review' + (wasRev ? ' still' : '') : ''); shrink(); countUp(); settle(); if (rev && !wasRev) nav.focus('main', 'r-' + opts.review);
       if (S.phase === 'over' || S.phase === 'stand' || S.phase === 'crown' || S.phase === 'intro') nav.focus('main', 'go'); else if (S.phase === 'lobby') nav.focus('main', null);
       const ball = main.querySelector('.ball'); if (ball) { const to = ball.style.bottom; if (ballAt) { ball.style.bottom = ballAt; ball.getBoundingClientRect(); ball.style.bottom = to; } ballAt = to; } else ballAt = '';
     } else if (h !== last) { last = h; const t = main.cloneNode(false); t.innerHTML = h; morph(main, t); shrink(); }

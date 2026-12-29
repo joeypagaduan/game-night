@@ -132,3 +132,11 @@ test('the awards: last to first, a drumroll, no spoilers, and a pause holds them
     const order = []; let was = 0, t0 = t; while (S.cer.n < n) { t += 100; e.tick(); if (S.cer.n > was) { assert.equal(S.cer.n, was + 1); was++; order.push(S.cer.rows[n - was].place); } if (t - t0 === 4000) { const c = S.cer.n; e.freeze('pause'); t += 60000; e.tick(); e.unfreeze('pause'); e.tick(); assert.ok(S.cer.n - c <= 1); t0 += 60000; } assert.ok(t - t0 < 60000); }
     assert.deepEqual(order, Array.from({ length: n }, (_, i) => n - i)); assert.equal(heard.filter(x => x === 'trophy').length, Math.max(0, n - 3)); assert.equal(heard.filter(x => x === 'medal').length, Math.min(2, n - 1)); assert.ok(heard.indexOf('drum') < heard.indexOf('fanfare')); console.log('awards for', n, 'take', ((t - t0) / 1000).toFixed(0), 's'); assert.equal(S.phase, 'crown'); t += 63000; e.tick(); assert.equal(S.phase, 'lobby'); }
 });
+
+test('names moving up and down: places before and after, in every kind of scoreboard', () => {
+  const x = { t: 1e12 }, e = new Engine(GAMES, { now: () => x.t, rng: rngOf(4), room: r => { x.room = r; }, priv() {} }), S = e.S; e.onPlayers(['a', 'b', 'c'].map(id => ({ id, name: id }))); const tv = m => { e.cmd({ k: S.k, ...m }, 'tv'); e.flush(); }, mv = r => Object.fromEntries(r.rows.map(q => [q.id, q.from - q.place]));
+  tv({ do: 'start', game: 'trivia' }); e.advance('skip'); S.g.pts = { a: 300, b: 200, c: 100 }; e.showBoard(); assert.ok(S.g.board.first); S.g.pts = { a: 300, b: 200, c: 400 }; e.showBoard(); assert.ok(!S.g.board.first); assert.deepEqual(mv(S.g.board), { c: 2, a: -1, b: -1 });
+  S.g.pts.b = 900; e.finish(); assert.deepEqual(mv(S.result), { b: 2, c: -1, a: -1 }); assert.deepEqual(S.stars, { b: 5, c: 3, a: 2 }); tv({ do: 'go' }); assert.equal(S.phase, 'stand', 'free play shows the standings too'); assert.ok(x.room.pub.first); e.advance('time'); assert.equal(S.phase, 'lobby');
+  tv({ do: 'start', game: 'quiz' }); e.advance('skip'); assert.equal(S.phase, 'pick'); assert.ok(e.ranked().first); S.g.pts = { a: 500 }; e.advance('time'); assert.deepEqual(S.g.prev, { a: 500 }); S.g.pts = { a: 200, b: 400 }; assert.deepEqual(mv(e.ranked()), { b: 1, a: -1, c: -1 });
+  S.g.pts = { a: 900 }; e.finish(); tv({ do: 'go' }); assert.deepEqual(S.stars, { a: 7, b: 6, c: 4 }); assert.deepEqual(mv(x.room.pub), { a: 2, b: -1, c: -1 });
+});

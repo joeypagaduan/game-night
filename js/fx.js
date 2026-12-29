@@ -106,8 +106,9 @@ export const SOUNDS = {
     if (bad) SOUNDS.womp(r, t + 0.8); else { r.kick(t + 0.8); r.chord([N.C4, N.E4, N.G4, N.C5], t + 0.8, 0.45, 0.07); [N.G5, N.C6, N.E6].forEach((f, i) => r.bell(f, t + 0.8 + i * 0.07, 0.08)); }
   },
   board: (r, t) => { // the scores climb, then settle
-    r.swoosh(t, 0.4, 0.1); for (let i = 0; i < 8; i++) { r.marimba(STEPS[i % 5] * (i > 4 ? 2 : 1) / 2, t + 0.7 + i * 0.085, 0.13 + i * 0.012); r.shake(t + 0.7 + i * 0.085, 0.04); } r.chord([N.C4, N.G4, N.E5], t + 1.45, 0.35, 0.05); r.bell(N.C6, t + 1.45, 0.08); r.kick(t + 1.45, 0.35);
+    r.swoosh(t, 0.4, 0.1); for (let i = 0; i < 8; i++) { r.marimba(STEPS[i % 5] * (i > 4 ? 2 : 1) / 2, t + 0.45 + i * 0.075, 0.13 + i * 0.012); r.shake(t + 0.45 + i * 0.075, 0.04); } r.bell(N.C6, t + 1.08, 0.06);
   },
+  move: (r, t) => { r.swoosh(t + 1.05, 0.9, 0.2, 300, 2600); [N.C4, N.E4, N.G4, N.C5].forEach((f, i) => r.marimba(f, t + 1.15 + i * 0.17, 0.24)); r.kick(t + 1.95, 0.45); r.chord([N.C5, N.E5], t + 1.95, 0.3, 0.06); }, // names change places from 1.1 to 2 seconds
   womp: (r, t) => { r.bass(N.G3, t, 0.3, 0.32, N.F3); r.bass(N.E4 / 2, t + 0.26, 0.65, 0.36, N.C3); r.marimba(N.G4, t, 0.12); r.marimba(N.E4, t + 0.26, 0.12); },
   strike: (r, t) => { r.kick(t, 0.9); r.bass(N.G2, t, 0.45, 0.7, 72); r.marimba(N.G3, t, 0.35); r.marimba(N.G3 * 1.06, t, 0.3); r.clap(t, 0.3); },
   go: (r, t) => { r.bell(N.G5, t, 0.12, 0.7); r.bell(N.C6, t + 0.09, 0.12, 0.9); r.kick(t + 0.09, 0.35); }, // buzzers unlocked

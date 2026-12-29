@@ -51,26 +51,27 @@ export class Engine {
     const rank = (k, out) => rows.slice().sort((a, b) => b[k] - a[k]).forEach((r, i, l) => { r[out] = i && l[i - 1][k] === r[k] ? l[i - 1][out] : i + 1; });
     rank('was', 'from'); rank('pts', 'place'); return rows.sort((a, b) => b.pts - a.pts || a.from - b.from);
   }
+  /** This game's scores, with where everyone was the last time they were shown (g.prev). */
+  ranked() { const g = this.g, prev = g.prev || {}; return { rows: this.rank(this.ps().map(id => ({ id, pts: g.pts[id] || 0, was: prev[id] || 0 }))), first: !Object.values(prev).some(Boolean) }; }
   /** The leaderboard between questions: where everyone was, and where they are now. */
   showBoard() {
-    const S = this.S, g = S.g, prev = g.prev || {}, rows = this.rank(this.ps().map(id => ({ id, pts: g.pts[id] || 0, was: prev[id] || 0 })));
-    g.board = { rows, first: !g.prev }; g.prev = { ...g.pts }; g.after = S.phase; this.go('board', 4.5); this.sfx('board');
+    const S = this.S, g = S.g;
+    g.board = this.ranked(); g.prev = { ...g.pts }; g.after = S.phase; this.go('board', 5); this.sfx('board');
   }
   sfx(n, opt) { if (this.io.sfx) this.io.sfx(n, opt); }
   /** People who joined since the game started come in at the next round. */
   admit() { if (this.S.tie) return; this.ids().forEach(id => { if (!this.g.ps.includes(id)) this.g.ps.push(id); }); }
   /** Ends the game. opt.stars: { pid: n } for co-op games; otherwise stars go by place. */
   finish(opt = {}) {
-    const S = this.S, pts = S.g.pts, ids = this.ps(), rows = ids.map(id => ({ id, pts: pts[id] || 0 })).sort((a, b) => b.pts - a.pts);
+    const S = this.S, { rows, first } = this.ranked();
     S.before = { ...S.stars };
-    rows.forEach((r, i) => {
-      r.place = i && rows[i - 1].pts === r.pts ? rows[i - 1].place : i + 1;
+    rows.forEach(r => {
       r.stars = opt.stars ? opt.stars[r.id] || 0 : r.pts > 0 ? [0, 5, 3, 2][r.place] || 1 : 1;
     });
     const best = rows.filter(r => r.place === 1); if (S.tie) rows.forEach(r => { r.stars = r.place === 1 && best.length === 1 ? 1 : 0; });
     rows.forEach(r => { S.stars[r.id] = (S.stars[r.id] || 0) + r.stars; });
     const item = !S.tie && this.nextUp(); if (item) { item.done = true; item.win = opt.stars || opt.title ? [] : best.map(r => r.id); }
-    S.result = { rows, title: opt.title || '', note: opt.note || '', coop: !!opt.stars, link: opt.link || '' };
+    S.result = { rows, first, title: opt.title || '', note: opt.note || '', coop: !!opt.stars, link: opt.link || '' };
     this.go('over', opt.link ? 90 : 25); this.sfx(opt.lost ? 'womp' : 'fanfare');
   }
   /* ----- a planned game night: games in a set order, then one champion ----- */
@@ -83,8 +84,8 @@ export class Engine {
     S.plan = { list: done.concat(ids.map(g => ({ g, done: false, win: [] }))) };
   }
   standings() {
-    const S = this.S, was = S.before || {}, list = S.plan.list, rows = this.rank(this.ids().map(id => ({ id, pts: S.stars[id] || 0, was: was[id] || 0 })));
-    const n = list.filter(x => x.done).length; this.lobby(); S.stand = { rows, n, of: list.length, first: n === 1 }; this.go('stand', 14); this.sfx('board');
+    const S = this.S, was = S.before || {}, list = S.plan ? S.plan.list : [], rows = this.rank(this.ids().map(id => ({ id, pts: S.stars[id] || 0, was: was[id] || 0 })));
+    const n = list.filter(x => x.done).length; this.lobby(); S.stand = { rows, n, of: list.length, first: !Object.values(was).some(Boolean) }; this.go('stand', 14); this.sfx('board');
   }
   /** Every game is played: crown the champion, or send players tied for first into a sudden-death Countdown. */
   decide() {
@@ -213,7 +214,7 @@ export class Engine {
     const S = this.S;
     if (S.phase === 'crown') { const C = S.cer; if (C && why === 'skip' && C.n < C.rows.length) { S.endsAt = this.clock() + S.dur - C.rows[0].at; C.rolling = true; C.n = C.rows.length - 1; this.ceremony(); this.dirty = true; return; } if (S.final) S.plan = null; return this.lobby(); }
     if (S.phase === 'stand') return this.lobby();
-    if (S.phase === 'over') { if (S.tie) return this.decide(); if (!S.plan) return this.lobby(); if (this.nextUp()) return this.standings(); S.ties = 0; return this.decide(); }
+    if (S.phase === 'over') { if (S.tie) return this.decide(); if (!S.plan) return this.ids().length > 1 ? this.standings() : this.lobby(); if (this.nextUp()) return this.standings(); S.ties = 0; return this.decide(); }
     if (!S.game) return;
     const G = this.games[S.game];
     if (S.phase === 'intro') return G.start(this);
@@ -250,7 +251,7 @@ export class Engine {
   flush() {
     if (!this.dirty && !this.changed) return;
     const S = this.S, playing = S.game && S.phase !== 'intro' && S.phase !== 'over';
-    const v = S.phase === 'board' ? { pub: S.g.board } : playing ? this.games[S.game].view(this) : { pub: S.phase === 'over' ? S.result : S.phase === 'crown' && S.cer ? { n: S.cer.n, rolling: S.cer.rolling, rows: S.cer.rows.map(({ id, place, stars, line }) => ({ id, place, stars, line })) } : null };
+    const v = S.phase === 'board' ? { pub: S.g.board } : playing ? this.games[S.game].view(this) : { pub: S.phase === 'over' ? S.result : S.phase === 'stand' ? S.stand : S.phase === 'crown' && S.cer ? { n: S.cer.n, rolling: S.cer.rolling, rows: S.cer.rows.map(({ id, place, stars, line }) => ({ id, place, stars, line })) } : null };
     const priv = v.priv || {};
     const rev = this.isReview(), room = { review: rev, win: rev && S.g.win || {}, hb: S.hb, host: S.host, opts: this.io.opts || {}, paused: !!S.why.pause, hold: !!(S.why.menu || S.why.ask), ask: S.ask ? { do: S.ask.do, pid: S.ask.pid, who: S.ask.who || '' } : null, note: S.note, theme: this.opt('theme', 'midnight'), pick: this.opt('pick', 'all'), away: Object.keys(S.away), k: S.k, game: S.game, phase: S.phase, plan: S.plan ? S.plan.list : null, tie: S.tie || null, final: !!S.final, dur: S.dur, endsAt: Math.round(S.endsAt), frozen: S.frozen, mid: S.mid, nye: S.nye, pub: v.pub, need: Object.keys(priv), ps: S.g ? S.g.ps : null,
       players: this.ids().map(id => { const p = S.players[id]; return { id, name: p.name, emoji: p.emoji, color: p.color, stars: S.stars[id] || 0 }; }) };
