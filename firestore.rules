@@ -1,0 +1,69 @@
+rules_version = '2';
+// Rules for BOTH apps in this Firebase project: Christmas games (parties) and Game Night (rooms, capsules).
+// Christmas games: anyone with the app can watch a party (the TV needs no key); only scorekeepers can change it.
+// A scorekeeper is someone who joined with the key from the scorekeeper link. Paste into Firebase console >
+// Firestore Database > Rules, then Publish.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function keeper(code) { return signedIn() && exists(/databases/$(database)/documents/parties/$(code)/keepers/$(request.auth.uid)); }
+
+    match /parties/{code} {
+      allow read: if signedIn();
+      // a new party: you're its owner, and it can't already exist (a taken code is an update, which needs a keeper)
+      allow create: if signedIn() && code.size() == 5 && request.resource.data.owner == request.auth.uid
+        && request.resource.data.keys().hasAll(['title', 'players', 'games']);
+      // scorekeepers change anything except who owns it
+      allow update: if keeper(code) && request.resource.data.owner == resource.data.owner;
+      allow delete: if signedIn() && resource.data.owner == request.auth.uid;
+
+      match /secret/{doc} {
+        allow read: if keeper(code);
+        // made with the party, by its owner, and never changed
+        allow create: if doc == 'key' && signedIn()
+          && getAfter(/databases/$(database)/documents/parties/$(code)).data.owner == request.auth.uid
+          && request.resource.data.k is string && request.resource.data.k.size() >= 10;
+      }
+      match /keepers/{uid} {
+        allow read: if signedIn();
+        // you can add only yourself, and only with the party's key
+        allow create, update: if signedIn() && uid == request.auth.uid
+          && request.resource.data.k == getAfter(/databases/$(database)/documents/parties/$(code)/secret/key).data.k;
+        allow delete: if keeper(code);
+      }
+      match /entries/{id} {
+        allow read: if signedIn();
+        allow create, update, delete: if keeper(code);
+      }
+    }
+
+    // ---------- Game Night (~/projects/game-night) ----------
+    // The TV that opens a room is its host. Phones can write only their own player doc, and only the host reads those,
+    // so nobody can peek at other people's answers. Private clues and prompts go in priv, readable by one phone each.
+    function roomHost(code) { return signedIn() && get(/databases/$(database)/documents/rooms/$(code)).data.host == request.auth.uid; }
+    match /rooms/{code} {
+      allow get: if signedIn();
+      allow create: if signedIn() && code.size() == 4 && request.resource.data.host == request.auth.uid;
+      allow update: if signedIn() && resource.data.host == request.auth.uid && request.resource.data.host == request.auth.uid;
+      allow delete: if signedIn() && resource.data.host == request.auth.uid;
+      match /players/{uid} {
+        allow read: if signedIn() && (uid == request.auth.uid || roomHost(code));
+        allow create, update: if signedIn() && uid == request.auth.uid;
+        allow delete: if signedIn() && (uid == request.auth.uid || roomHost(code));
+      }
+      match /priv/{uid} {
+        allow read: if signedIn() && (uid == request.auth.uid || roomHost(code));
+        allow write: if roomHost(code);
+      }
+      match /clock/{uid} {
+        allow read, write: if signedIn() && uid == request.auth.uid;
+      }
+    }
+    // Saved New Year predictions: anyone with the long random link can open them; they can't be listed or changed.
+    match /capsules/{id} {
+      allow get: if signedIn();
+      allow create: if signedIn() && id.size() == 12 && request.resource.data.by == request.auth.uid;
+      allow delete: if signedIn() && resource.data.by == request.auth.uid;
+    }
+  }
+}
