@@ -3,6 +3,9 @@
 export const GRACE = 1400; // after a phase's time is up, how long to wait for the phones' last answers
 export const COLORS = ['#ff6b5e', '#2fd0b5', '#ffc93c', '#5aa9ff', '#ff8fd0', '#9be15d', '#ff9f43', '#b79cff', '#4de0ff', '#f7e08b', '#ff7a9a', '#8fd3a8'];
 
+/** What participation trophies are for. */
+const LINES = ['For outstanding vibes', 'For bravery under pressure', 'For excellent snack management', 'For keeping it interesting', 'For most dramatic reactions', 'For believing until the end', 'For being a very good sport', 'For confidence, if not accuracy', 'For showing up with style', 'For making the winners work for it', 'Most likely to want a rematch', 'For services to laughter'];
+
 export class Engine {
   constructor(games, io, saved) {
     this.games = Object.fromEntries(games.map(g => [g.id, g])); this.list = games; this.io = io; this.rng = io.rng || Math.random;
@@ -87,7 +90,19 @@ export class Engine {
   decide() {
     const S = this.S, ids = this.ids(), top = Math.max(0, ...ids.map(id => S.stars[id] || 0)), tied = ids.filter(id => (S.stars[id] || 0) === top); S.ties = S.ties || 0;
     if (tied.length > 1 && S.ties < 3 && this.games.countdown) { S.ties++; this.startGame('countdown'); S.tie = tied; S.g.ps = tied.slice(); return; }
-    this.lobby(); S.final = true; this.go('crown', 45); this.sfx('fanfare');
+    this.crown(true);
+  }
+  /** The awards: everyone gets a moment, from last place to first, then the podium stays up. `at` is when each one comes, in ms. */
+  crown(final) {
+    const S = this.S, sp = this.io.speed || 1; this.lobby(); S.final = final;
+    const rows = this.rank(this.ids().map(id => ({ id, pts: S.stars[id] || 0, was: 0 }))), others = rows.filter(r => r.place > 3).length, lines = this.shuffle(LINES); let t = 3200, drum = 0;
+    rows.slice().reverse().forEach((r, i) => { r.line = r.place > 3 ? lines[i % lines.length] : ''; if (r.place === 1 && !drum) { drum = t; t += 3000; } r.at = t * sp; t += r.place > 3 ? (others > 4 ? 2600 : 3800) : r.place === 1 ? 2500 : 4600; });
+    S.cer = { rows: rows.map(({ id, place, pts, line, at }) => ({ id, place, stars: pts, line, at })), drum: drum * sp, n: 0, rolling: false }; this.go('crown', t / 1000 + 60); this.sfx('whoosh');
+  }
+  ceremony() {
+    const S = this.S, C = S.cer; if (!C) return; const t = S.dur - (S.endsAt - this.clock()), n = C.rows.filter(r => r.at <= t).length;
+    if (!C.rolling && C.drum && t >= C.drum) { C.rolling = true; this.dirty = true; if (n === C.n) this.sfx('drum'); }
+    if (n > C.n) { C.n = n; this.dirty = true; const r = C.rows[C.rows.length - n]; this.sfx(r.place === 1 ? 'fanfare' : r.place > 3 ? 'trophy' : 'medal'); }
   }
   /* ----- players and what their phones send ----- */
   onPlayers(list) {
@@ -175,7 +190,7 @@ export class Engine {
     else if (tv && m.do === 'plan' && S.phase === 'lobby') this.setPlan(m.list);
     else if (tv && m.do === 'unplan' && S.phase === 'lobby') S.plan = null;
     else if (m.do === 'crown' && S.plan) { if (S.phase === 'lobby' && !this.nextUp()) { S.ties = 0; this.decide(); } }
-    else if (m.do === 'crown' && !S.game) { this.go('crown', 25); this.sfx('fanfare'); }
+    else if (m.do === 'crown' && S.phase === 'lobby') this.crown(false);
     else if (m.do === 'custom' && m.text) S.custom.push({ q: String(m.text).slice(0, 120), d: ['It’s complicated', 'Ask me after midnight', 'No comment'] });
     else if (m.do === 'kick' && S.players[m.pid]) { if (m.pid === pid) return; if (boss) this.kick(m.pid); else this.askTv({ do: 'kick', pid, who: m.pid }); }
   }
@@ -184,12 +199,19 @@ export class Engine {
   askTv(a) { if (this.S.ask) return; this.S.ask = a; this.freeze('ask'); this.sfx('ask'); }
   /** A message that pops up on every phone. */
   tell(icon, text) { this.S.note = { id: Math.round(this.now()) + '-' + this.S.k, icon, text }; this.dirty = true; }
-  endGame(text) { this.lobby(); this.tell('🛑', text); }
+  /** Stops the game. If anyone has scored, it finishes with the scores so far, which count toward the night. */
+  endGame(text) {
+    const S = this.S, G = this.games[S.game]; if (S.phase === 'over') return this.advance('skip');
+    const scored = !S.tie && S.phase !== 'intro' && (G.early || Object.values(S.g.pts).some(p => p > 0));
+    if (scored) { ['ask', 'pause', 'menu'].forEach(w => { if (S.why[w]) this.unfreeze(w); }); const done = G.early && G.early(this); if (!done && S.phase !== 'over' && Object.values(S.g.pts).some(p => p > 0)) this.finish({ note: 'Ended early. The points so far count.' }); }
+    if (S.phase === 'over') return this.tell('🛑', text + ' The points so far count.');
+    this.lobby(); this.tell('🛑', text);
+  }
   startGame(id) { const S = this.S; S.note = null; S.game = id; S.plays++; S.result = null; S.miss = {}; S.g = { ps: this.ids(), pts: {} }; this.go('intro', 14); this.sfx('whoosh'); }
-  lobby() { const S = this.S; S.ask = null; S.tie = null; S.final = false; S.why = S.why.mid ? { mid: true } : S.why.menu ? { menu: true } : {}; if (!S.why.mid && !S.why.menu) S.frozen = 0; S.game = null; S.g = null; S.phase = 'lobby'; S.k++; S.acts = {}; S.endsAt = 0; S.dur = 0; this.dirty = true; }
+  lobby() { const S = this.S; S.ask = null; S.tie = null; S.final = false; S.cer = null; S.why = S.why.mid ? { mid: true } : S.why.menu ? { menu: true } : {}; if (!S.why.mid && !S.why.menu) S.frozen = 0; S.game = null; S.g = null; S.phase = 'lobby'; S.k++; S.acts = {}; S.endsAt = 0; S.dur = 0; this.dirty = true; }
   advance(why) {
     const S = this.S;
-    if (S.phase === 'crown') { if (S.final) S.plan = null; return this.lobby(); }
+    if (S.phase === 'crown') { const C = S.cer; if (C && why === 'skip' && C.n < C.rows.length) { S.endsAt = this.clock() + S.dur - C.rows[0].at; C.rolling = true; C.n = C.rows.length - 1; this.ceremony(); this.dirty = true; return; } if (S.final) S.plan = null; return this.lobby(); }
     if (S.phase === 'stand') return this.lobby();
     if (S.phase === 'over') { if (S.tie) return this.decide(); if (!S.plan) return this.lobby(); if (this.nextUp()) return this.standings(); S.ties = 0; return this.decide(); }
     if (!S.game) return;
@@ -215,7 +237,7 @@ export class Engine {
       else if (now >= m && S.mid !== 'party') { this.freeze('mid'); S.mid = 'party'; this.sfx('midnight'); }
       else if (now >= m - 15000 && !S.mid) { this.freeze('mid'); S.mid = 'count'; }
     }
-    this.presence();
+    this.presence(); if (S.phase === 'crown' && !S.frozen) this.ceremony();
     if (now - S.hb > 20000) { S.hb = Math.round(now); this.dirty = true; } // lets phones notice if the TV goes away
     if (!S.frozen) {
       if (S.game && S.phase !== 'intro' && S.phase !== 'over' && this.games[S.game].tick) this.games[S.game].tick(this);
@@ -228,7 +250,7 @@ export class Engine {
   flush() {
     if (!this.dirty && !this.changed) return;
     const S = this.S, playing = S.game && S.phase !== 'intro' && S.phase !== 'over';
-    const v = S.phase === 'board' ? { pub: S.g.board } : playing ? this.games[S.game].view(this) : { pub: S.phase === 'over' ? S.result : null };
+    const v = S.phase === 'board' ? { pub: S.g.board } : playing ? this.games[S.game].view(this) : { pub: S.phase === 'over' ? S.result : S.phase === 'crown' && S.cer ? { n: S.cer.n, rolling: S.cer.rolling, rows: S.cer.rows.map(({ id, place, stars, line }) => ({ id, place, stars, line })) } : null };
     const priv = v.priv || {};
     const rev = this.isReview(), room = { review: rev, win: rev && S.g.win || {}, hb: S.hb, host: S.host, opts: this.io.opts || {}, paused: !!S.why.pause, hold: !!(S.why.menu || S.why.ask), ask: S.ask ? { do: S.ask.do, pid: S.ask.pid, who: S.ask.who || '' } : null, note: S.note, theme: this.opt('theme', 'midnight'), pick: this.opt('pick', 'all'), away: Object.keys(S.away), k: S.k, game: S.game, phase: S.phase, plan: S.plan ? S.plan.list : null, tie: S.tie || null, final: !!S.final, dur: S.dur, endsAt: Math.round(S.endsAt), frozen: S.frozen, mid: S.mid, nye: S.nye, pub: v.pub, need: Object.keys(priv), ps: S.g ? S.g.ps : null,
       players: this.ids().map(id => { const p = S.players[id]; return { id, name: p.name, emoji: p.emoji, color: p.color, stars: S.stars[id] || 0 }; }) };

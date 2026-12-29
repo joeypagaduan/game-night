@@ -3,6 +3,7 @@ import { Engine } from './engine.js';
 import { GAMES } from './games/index.js';
 import { esc, joinLink, capsuleLink, qrSvg, keepAwake, toast } from './util.js';
 import { face, big, speed } from './ui.js';
+import * as AWARDS from './awards.js';
 import { createNav } from './nav.js';
 import * as PLAN from './plan.js';
 import { OPTS } from './options.js';
@@ -84,7 +85,7 @@ async function session(app, fb, again) {
       FX.sound(type === 'back' ? 'join' : 'drop');
     },
     setOpt: (id, v) => { const o = OPTS.find(x => x.id === id); if (o && !o.tv && o.v.some(x => x[0] === v)) { opts[id] = v; applyLook(); FX.sound('ok'); last = ''; eng.rescale(); eng.dirty = true; if (id === 'review' && eng.isReview()) nav.focus('main', 'r-' + v); } }, exit: () => exit(),
-    sfx: (n, opt) => { FX.sound(n, opt); if (n === 'reveal' && !opt) setTimeout(() => { const w = Object.keys((S.g || {}).win || {}).length, all = S.g && S.game !== 'quiz' && w >= eng.ps().length - (S.game === 'know' ? 1 : 0); FX.cannons(70 + 30 * Math.min(w, 5)); if (all && w > 1) FX.fireworksShow(3); }, 800); if (n === 'strike') main.animate([0, -22, 18, -12, 7, 0].map(x => ({ transform: 'translateX(' + x + 'px)' })), 420); if (n === 'fanfare') { FX.confetti(480, 420); FX.confetti(1440, 420); if (S.final) { FX.fireworksShow(26); FX.cannons(160); } } if (n === 'yay') { FX.confetti(960, 380, 60); FX.cannons(90); } if (n === 'midnight') { FX.fireworksShow(50); FX.confetti(960, 300, 260); } },
+    sfx: (n, opt) => { FX.sound(n, opt); if (n === 'reveal' && !opt) setTimeout(() => { const w = Object.keys((S.g || {}).win || {}).length, all = S.g && S.game !== 'quiz' && w >= eng.ps().length - (S.game === 'know' ? 1 : 0); FX.cannons(70 + 30 * Math.min(w, 5)); if (all && w > 1) FX.fireworksShow(3); }, 800); if (n === 'strike') main.animate([0, -22, 18, -12, 7, 0].map(x => ({ transform: 'translateX(' + x + 'px)' })), 420); if (n === 'fanfare') { FX.confetti(480, 420); FX.confetti(1440, 420); if (S.phase === 'crown') { FX.fireworksShow(34); FX.cannons(200); [2500, 5000, 8000].forEach(x => setTimeout(() => { if (S.phase === 'crown') FX.cannons(110); }, x)); } } if (n === 'medal') setTimeout(() => FX.cannons(80), 450); if (n === 'trophy') setTimeout(() => FX.confetti(960, 330, 40), 450); if (n === 'verdict') setTimeout(() => main.animate([0, -20, 16, -10, 6, 0].map(x => ({ transform: 'translateX(' + x + 'px)' })), 380), 600); if (n === 'yay') { FX.confetti(960, 380, 60); FX.cannons(90); } if (n === 'midnight') { FX.fireworksShow(50); FX.confetti(960, 300, 260); } },
     draw: () => { if (mounted) draw(); }
   };
   const eng = new Engine(GAMES, io, saved && saved.S), S = eng.S;
@@ -105,11 +106,10 @@ async function session(app, fb, again) {
       '<div class="faces' + (ids.length > 6 ? ' many' : '') + '">' + ids.map(id => '<div>' + face(eng, id) + (id === S.host ? '<b class="star">👑 Host</b>' : '') + (S.plays ? '<b class="star">★ ' + (S.stars[id] || 0) + '</b>' : '') + '</div>').join('') + '</div><p class="sub">' + (few ? 'Waiting for ' + (ids.length ? 'one more player' : 'players') + '…' : S.plan ? eng.nextUp() ? 'Game ' + (S.plan.list.indexOf(eng.nextUp()) + 1) + ' of ' + S.plan.list.length : 'That was the last game!' : opts.pick === 'host' ? esc(eng.name(S.host)) + ' picks the game' : 'Pick a game, here or on any phone!') + '</p>' +
       (S.plan ? lineup(few) : '<div class="tiles">' + GAMES.map((g, i) => '<button data-nav="g-' + g.id + '" ' + (i ? '' : 'data-first') + (few ? ' disabled' : '') + '><i>' + g.icon + '</i><b>' + esc(title(g)) + '</b><small>' + esc(g.blurb) + '</small></button>').join('') + '</div><div class="acts">' + btn('options', '⚙️ Options') + btn('menu', '☰ Menu') + btn('plan', '🗓️ Plan a game night') + (S.plays ? btn('crown', '👑 Crown the champion') : '') + '</div></section></div>');
   }
-  function results(crown) {
-    const r = crown ? eng.ids().map(id => ({ id, stars: S.stars[id] || 0 })).sort((a, b) => b.stars - a.stars) : S.result.rows;
-    const res = S.result || {}, link = !crown && res.link && res.link.trim();
-    return (crown ? big(S.final ? 'Your game night champion' : 'Tonight’s champion', r.filter(x => x.stars === r[0].stars).slice(0, 3).map(x => face(eng, x.id)).join(' ')) : big(S.tie ? 'Tie-breaker' : res.coop ? 'Team result' : 'Winner', res.title ? esc(res.title) : r[0] ? r.filter(x => x.place === 1).slice(0, 3).map(x => face(eng, x.id)).join(' ') : '', esc(res.note))) +
-      '<div class="resrow">' + (link ? qrSvg(capsuleLink(link)) : '') + '<div class="rows">' + r.slice(0, 8).map((x, i) => '<div class="rw" style="--i:' + i + '">' + face(eng, x.id) + '<span>' + (crown || res.coop ? '' : x.pts + ' points') + '</span><b>' + (crown ? '★ ' + x.stars : '+' + x.stars + ' ★') + '</b></div>').join('') + '</div></div><div class="acts">' + btn('go', S.tie || (S.plan && !crown && !eng.nextUp()) ? '👑 Crown the champion' : S.plan && !crown ? 'See the standings' : 'Back to the games', '', 'data-first') + (crown || S.plan ? '' : btn('replay', 'Play again')) + '</div>';
+  function results() {
+    const res = S.result, r = res.rows, link = res.link && res.link.trim();
+    return big(S.tie ? 'Tie-breaker' : res.coop ? 'Team result' : 'Winner', res.title ? esc(res.title) : r[0] ? r.filter(x => x.place === 1).slice(0, 3).map(x => face(eng, x.id)).join(' ') : '', esc(res.note)) +
+      '<div class="resrow">' + (link ? qrSvg(capsuleLink(link)) : '') + '<div class="rows">' + r.slice(0, 8).map((x, i) => '<div class="rw" style="--i:' + i + '">' + face(eng, x.id) + '<span>' + (res.coop ? '' : x.pts + ' points') + '</span><b>+' + x.stars + ' ★</b></div>').join('') + '</div></div><div class="acts">' + btn('go', S.tie || (S.plan && !eng.nextUp()) ? '👑 On to the awards' : S.plan ? 'See the standings' : 'Back to the games', '', 'data-first') + (S.plan ? '' : btn('replay', 'Play again')) + '</div>';
   }
   /** Who got it right, leaping along the bottom of a review. */
   function cheer() {
@@ -177,7 +177,7 @@ async function session(app, fb, again) {
     else if (id === 'replay') { const g = S.game; tv({ do: 'go' }); tv({ do: 'start', game: g }); }
     else if (id === 'm-close') { if (S.why.pause) eng.cmd({ do: 'resume' }, 'tv'); close(); }
     else if (id === 'm-skip') { close(); eng.unfreeze('pause'); tv({ do: 'skip' }); }
-    else if (id === 'm-end') sure('End this game?', 'Everyone goes back to the game list. Stars already won are kept.', 'End the game', () => { close(); tv({ do: 'end' }); });
+    else if (id === 'm-end') sure('End this game?', 'The points so far count toward the night.', 'End the game', () => { close(); tv({ do: 'end' }); });
     else if (id === 'm-options') open('options'); else if (id === 'm-players') open('players');
     else if (id === 'm-reset') sure('Reset the night?', 'Stops any game and sets everyone’s stars back to zero. Players stay in the room.', 'Reset', () => { close(); tv({ do: 'reset' }); });
     else if (id === 'm-exit') sure('Close the room?', 'The night ends for everyone, and every phone is told. Scores are lost.', 'Close and exit', exit);
@@ -235,7 +235,7 @@ async function session(app, fb, again) {
   function draw() {
     const G = S.game && eng.games[S.game]; let h;
     if (S.phase === 'lobby') h = lobby();
-    else if (S.phase === 'crown') h = results(true);
+    else if (S.phase === 'crown') h = AWARDS.stage(S.cer, id => face(eng, id), S.final) + '<div class="acts">' + btn('go', S.cer.n < S.cer.rows.length ? 'Skip to the end' : 'Back to the games', '', 'data-first') + '</div>';
     else if (S.phase === 'stand') h = board();
     else if (S.phase === 'intro' && S.tie) h = '<div class="intro"><div class="ic">⚔️</div><h1>Sudden death!</h1><ol><li>' + S.tie.map(id => face(eng, id)).join(' ') + '</li><li>All level on ' + (S.stars[S.tie[0]] || 0) + ' ★. One last Countdown decides the night.</li></ol></div><div class="acts">' + btn('go', 'Start now', '', 'data-first') + '</div>';
     else if (S.phase === 'intro') { const how = S.g.ps.length === 2 && G.how2 ? G.how2 : G.how; h = '<div class="intro"><div class="ic">' + G.icon + '</div><h1>' + esc(title(G)) + '</h1><ol>' + how.map(x => '<li>' + esc(x) + '</li>').join('') + '</ol></div><div class="acts">' + btn('go', 'Start now', '', 'data-first') + '</div>'; }
@@ -258,13 +258,13 @@ async function session(app, fb, again) {
     if (S.phase === 'lobby' && few !== eng.ids().length < 2) { few = !few; if (!few) nav.focus('main', null); } // the games just became available
     drawMenu(); nav.paint();
     const foot = menuEl.firstChild ? '✕ Choose   ○ Back' + (page === 'options' ? '   ◀ ▶ Change' : '') : eng.isReview() ? '◀ ▶ ✕ Review speed   OPTIONS Menu' : playing() ? 'OPTIONS Menu' : '✕ Choose   OPTIONS Menu', f = stage.querySelector('footer'); if (f.textContent !== foot) f.textContent = foot;
-    FX.setMusic(S.mid || closed || S.why.pause ? null : !playing() ? 'lobby' : S.game === 'countdown' ? null : S.game === 'heist' || (S.game === 'quiz' && !eng.isReview()) || eng.waiting() ? 'think' : null); // quiet during reveals, so they land
+    FX.setMusic(S.phase === 'crown' && S.cer.n < S.cer.rows.length ? null : S.mid || closed || S.why.pause ? null : !playing() ? 'lobby' : S.game === 'countdown' ? null : S.game === 'heist' || (S.game === 'quiz' && !eng.isReview() && S.phase !== 'said') || eng.waiting() ? 'think' : null); // quiet during reveals, so they land
   }
   let lastN = '';
   function frame() {
     if (!stage.isConnected) return; requestAnimationFrame(frame);
     const G = S.game && eng.games[S.game], t = S.frozen || now(), left = Math.max(0, Math.ceil((S.endsAt - t) / 1000));
-    const txt = !S.endsAt || S.early || (S.game === 'countdown' && S.phase === 'run') ? '' : left > 99 ? Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0') : String(left);
+    const txt = !S.endsAt || S.early || S.phase === 'crown' || (S.game === 'countdown' && S.phase === 'run') ? '' : left > 99 ? Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0') : String(left);
     if (timer.textContent !== txt) { timer.textContent = txt; const hot = left <= 5 && playing() && eng.waiting(); timer.classList.toggle('hot', !!hot); if (hot && left && !S.frozen) { FX.sound('tick'); timer.animate([{ transform: 'scale(1.35)' }, { transform: 'none' }], 300); } }
     if (G && G.frame && !S.frozen) G.frame(eng, main);
     const m = main.querySelector('[data-mid]');

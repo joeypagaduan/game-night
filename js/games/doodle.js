@@ -11,8 +11,10 @@ function deal(c) {
   g.chains = c.pick('doodle', prompts(c), n).map(t => ({ t, items: [] })); g.step = 0; c.go('draw', 80);
 }
 const rounds = c => [1, c.ps().length <= 5 ? 2 : 1, c.ps().length <= 5 ? 3 : 2][c.opt('len', 1)];
+/** The two-player version is played as a team. */
+function duo(c) { const g = c.g; c.finish({ stars: Object.fromEntries(c.ps().map(id => [id, g.hits >= g.max * 0.75 ? 5 : g.hits >= g.max / 2 ? 3 : 2])), title: g.hits + ' out of ' + g.max, note: g.hits >= g.max * 0.75 ? 'Practically telepathic.' : g.hits >= g.max / 2 ? 'A solid team.' : 'Art is subjective.' }); }
 function live(c) {
-  const g = c.g; if (g.n >= g.max) return c.finish({ stars: Object.fromEntries(c.ps().map(id => [id, g.hits >= g.max * 0.75 ? 5 : g.hits >= g.max / 2 ? 3 : 2])), title: g.hits + ' out of ' + g.max, note: g.hits >= g.max * 0.75 ? 'Practically telepathic.' : g.hits >= g.max / 2 ? 'A solid team.' : 'Art is subjective.' });
+  const g = c.g; if (g.n >= g.max) return duo(c);
   g.drawer = c.ps()[g.n % 2]; g.n++; g.word = c.pick('live', C.LIVE, 1)[0]; g.wrong = []; c.go('live', 70);
 }
 export default {
@@ -20,6 +22,7 @@ export default {
   how: ['You get something silly to draw.', 'The next person guesses your drawing, then someone draws that guess.', 'Watch what happened to each one on the TV, then vote for a favorite.'],
   how2: ['One of you draws on the phone. It shows up live on the TV.', 'The other types guesses.', 'You’re a team: get as many as you can.'],
   reviews: ['show', 'best', 'liveEnd'], boards: ['best'], last: c => c.g.round >= rounds(c),
+  early(c) { if (!c.g.two || !c.g.hits) return false; duo(c); return true; },
   start(c) { const g = c.g; g.two = c.ps().length === 2; g.n = 0; g.hits = 0; g.max = [6, 8, 12][c.opt('len', 1)]; g.round = 0; g.gallery = []; g.two ? live(c) : deal(c); },
   wait(c) { const g = c.g; return c.phase === 'draw' || c.phase === 'guess' ? g.chains.map((_, i) => holder(g, i, g.step)) : c.phase === 'fav' ? c.ps() : null; },
   input(c, pid, v) {

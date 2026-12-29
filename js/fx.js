@@ -112,6 +112,10 @@ export const SOUNDS = {
   strike: (r, t) => { r.kick(t, 0.9); r.bass(N.G2, t, 0.45, 0.7, 72); r.marimba(N.G3, t, 0.35); r.marimba(N.G3 * 1.06, t, 0.3); r.clap(t, 0.3); },
   go: (r, t) => { r.bell(N.G5, t, 0.12, 0.7); r.bell(N.C6, t + 0.09, 0.12, 0.9); r.kick(t + 0.09, 0.35); }, // buzzers unlocked
   buzz: (r, t) => { [0, 0.11].forEach(x => { r.chord([N.G3, N.D4, N.G4], t + x, 0.07, 0.13); r.marimba(N.G4, t + x, 0.35); }); r.bell(N.G5, t + 0.24, 0.12, 1.1); r.kick(t, 0.5); },
+  verdict: (r, t) => { r.swoosh(t, 0.5, 0.14, 300, 1800); [0, 0.12, 0.24, 0.36].forEach(x => r.wood(t + x, 700, 0.25)); r.kick(t + 0.6, 0.8); r.clap(t + 0.6, 0.25); SOUNDS.womp(r, t + 0.62); }, // the stamp lands at 0.6 seconds
+  drum: (r, t) => { for (let i = 0; i < 58; i++) { const x = i * 0.05; r.shake(t + x, 0.04 + i * 0.0026); if (i % 2) r.kick(t + x, 0.08 + i * 0.006); } r.swoosh(t + 1.6, 1.3, 0.2, 250, 3600); },
+  trophy: (r, t) => { [[N.G4, 0], [N.G4, 0.13], [N.C5, 0.26], [N.E5, 0.5]].forEach(([f, x]) => { r.marimba(f, t + x, 0.34); r.chord([f / 2, f], t + x, 0.1, 0.06); }); r.kick(t + 0.5, 0.5); r.bell(N.G5, t + 0.62, 0.1); r.clap(t + 0.8, 0.14); r.clap(t + 0.95, 0.12); },
+  medal: (r, t) => { [N.C4, N.E4, N.G4, N.C5, N.E5].forEach((f, i) => r.marimba(f, t + i * 0.08, 0.3)); r.chord([N.C4, N.G4, N.C5, N.E5], t + 0.45, 0.8, 0.09); r.kick(t + 0.45, 0.6); r.crash(t + 0.45, 0.1); [N.E6, N.G6].forEach((f, i) => r.bell(f, t + 0.55 + i * 0.12, 0.09)); [0.9, 1.05, 1.2, 1.35].forEach(x => r.clap(t + x, 0.1)); },
   pop: (r, t) => { r.kick(t, 0.22); r.crash(t + 0.02, 0.05, 0.7); },
   fanfare: (r, t) => {
     const C = [N.C4, N.E4, N.G4, N.C5], F = [N.F3, N.C4, N.F4, N.A4], G = [N.G3, N.D4, N.G4, N.D5];
@@ -139,7 +143,7 @@ function levels() { if (!A) return; R.out.gain.value = VOL[vol.sfx]; M.out.gain.
 /** Browsers only allow sound after a tap or click on the page. */
 export function unlockSound() { try { if (!A) { A = new (window.AudioContext || window.webkitAudioContext)(); R = rig(A); M = rig(A); levels(); } A.resume(); } catch (e) { A = null; } }
 // One moment in a game can ask for several sounds. Play only the most important, and no small ones right on top of a big one.
-const RANK = { ding: 1, phase: 1, pop: 0, join: 2, drop: 2, ask: 5, board: 4, go: 3, buzz: 4, womp: 3, strike: 4, yay: 4, reveal: 5, whoosh: 5, open: 6, fanfare: 6, midnight: 9 };
+const RANK = { ding: 1, phase: 1, pop: 0, join: 2, drop: 2, ask: 5, board: 4, go: 3, buzz: 4, verdict: 5, drum: 5, trophy: 5, medal: 5, womp: 3, strike: 4, yay: 4, reveal: 5, whoosh: 5, open: 6, fanfare: 6, midnight: 9 };
 let next = null, quiet = 0, qRank = 0;
 export function sound(kind, opt) {
   if (!soundOn || !A) return;

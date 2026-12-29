@@ -5,10 +5,21 @@ const ASK = [
   { k: 'world', l: 'The world', p: 'By this time next year…' },
   { k: 'bold', l: 'Your boldest prediction', p: 'Nobody will believe this, but…' }
 ];
+/** Finds the likeliest and boldest, and saves everything for next year. */
+function seal(c) {
+  const g = c.g; const best = k => g.list.slice().sort((a, b) => (b[k] - b[k === 'yes' ? 'no' : 'yes']) - (a[k] - a[k === 'yes' ? 'no' : 'yes']))[0]; g.likely = best('yes'); g.bold = best('no'); if (g.bold === g.likely) g.bold = null;
+      if (c.io.capsule) c.io.capsule({ at: Date.now(), list: g.list.concat(g.all.filter(x => !g.list.includes(x))).map(({ name, about, t, yes, no }) => ({ name, about, t, yes, no })) }, id => { g.link = id; if (c.S.g === g && c.S.result) c.S.result.link = id; c.dirty = true; });
+}
+function stars(c) {
+  const g = c.g;
+    const st = Object.fromEntries(c.ps().map(id => [id, 2])); [g.likely, g.bold].forEach(x => { if (x && st[x.by]) st[x.by] += 2; });
+    c.finish({ stars: st, title: 'Sealed until next New Year’s Eve', note: 'Scan to keep the link. Save it somewhere you’ll find it in a year.', link: g.link || ' ' });
+}
 export default {
   id: 'predict', name: '2027 Predictions', nyeName: '2027 Predictions', icon: '🔮', blurb: 'Seal them now, open them next year', mins: 8,
   how: ['Everyone secretly writes three predictions for 2027.', 'They show up on the TV one at a time. Vote: will it happen, or no way?', 'They’re saved so you can open them next New Year’s Eve.'],
   reviews: ['tally', 'awards'],
+  early(c) { if (!c.g.list) return false; if (!c.g.likely) seal(c); stars(c); return true; }, // still worth keeping
   start(c) { c.go('write', 180); },
   wait(c) { return c.phase === 'show' || c.phase === 'write' ? (c.phase === 'show' ? c.ps().filter(id => id !== c.g.list[c.g.i].by) : c.ps()) : null; },
   next(c) {
@@ -20,11 +31,9 @@ export default {
       g.list = c.shuffle(g.all.slice(0, [6, 12, 20][c.opt('len', 1)])); g.i = 0; return c.go('show', 18);
     }
     if (c.phase === 'show') { const x = g.list[g.i]; Object.keys(c.acts).forEach(id => { if (id !== x.by) x[c.acts[id] ? 'yes' : 'no']++; }); return c.go('tally', 5); }
-    if (c.phase === 'tally') { if (++g.i < g.list.length) return c.go('show', 18); const best = k => g.list.slice().sort((a, b) => (b[k] - b[k === 'yes' ? 'no' : 'yes']) - (a[k] - a[k === 'yes' ? 'no' : 'yes']))[0]; g.likely = best('yes'); g.bold = best('no'); if (g.bold === g.likely) g.bold = null;
-      if (c.io.capsule) c.io.capsule({ at: Date.now(), list: g.list.concat(g.all.filter(x => !g.list.includes(x))).map(({ name, about, t, yes, no }) => ({ name, about, t, yes, no })) }, id => { g.link = id; if (c.S.g === g && c.S.result) c.S.result.link = id; c.dirty = true; });
+    if (c.phase === 'tally') { if (++g.i < g.list.length) return c.go('show', 18); seal(c);
       c.sfx('yay'); return c.go('awards', 12); }
-    const st = Object.fromEntries(c.ps().map(id => [id, 2])); [g.likely, g.bold].forEach(x => { if (x && st[x.by]) st[x.by] += 2; });
-    c.finish({ stars: st, title: 'Sealed until next New Year’s Eve', note: 'Scan to keep the link. Save it somewhere you’ll find it in a year.', link: g.link || ' ' });
+    stars(c);
   },
   view(c) { const g = c.g; return { pub: c.phase === 'show' ? { t: g.list[g.i].t, by: g.list[g.i].by } : {} }; },
   tv(c) {

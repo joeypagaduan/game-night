@@ -42,16 +42,18 @@ function pick(c) {
   const ids = c.ps(); if (!ids.includes(g.chooser)) { const on = c.on(); g.chooser = on[c.rnd(on.length)]; }
   c.go('pick', 20);
 }
-function open(c, again) { // the buzzers unlock at the same moment on every phone, after a little time to read
-  const g = c.g, sp = c.io.speed || 1, lead = again ? 2.6 : Math.min(5, Math.max(2.5, 1.2 + g.x.q.length * 0.04)), secs = (again ? 8 : 10) * c.opt('pace', 1);
+function open(c, again) { // `again`: after a wrong answer, when everyone has already read it
+  // the buzzers unlock at the same moment on every phone, after a little time to read
+  const g = c.g, sp = c.io.speed || 1, lead = again ? 1.5 : Math.min(5, Math.max(2.5, 1.2 + g.x.q.length * 0.04)), secs = (again ? 8 : 10) * c.opt('pace', 1);
   g.by = null; g.buzz = {}; g.pass = {}; g.close = 0; g.live = false; g.open = c.clock() + lead * 1000 * sp; c.go('buzz', lead + secs);
 }
 function solve(c, by) { const g = c.g; g.win = by ? { [by]: g.gain } : {}; c.sfx('reveal', !by); c.go('solved', 4.5); }
 const fresh = c => c.ps().filter(id => !c.g.out.includes(id));
 function wrong(c, said) {
-  const g = c.g; if (c.S.players[g.by]) { c.add(g.by, -g.val); g.tries.push({ id: g.by, said: said || '' }); } g.out.push(g.by);
-  if (!fresh(c).length) return solve(c, null); open(c, true); c.sfx('strike');
+  const g = c.g; if (c.S.players[g.by]) { c.add(g.by, -g.val); g.tries.push({ id: g.by, said: said || '' }); g.out.push(g.by); c.go('said', 3.2); return c.sfx('verdict'); }
+  g.out.push(g.by); reopen(c);
 }
+const reopen = c => fresh(c).length ? open(c, true) : solve(c, null);
 export default {
   id: 'quiz', name: 'Buzz In!', nyeName: 'Buzz In!', icon: '🔔', blurb: 'Pick a topic, race to the buzzer', mins: 10,
   how: ['Choose a question from the board. Harder ones are worth more.', 'Buzz in first, then type the answer for double points or pick from four choices.', 'Right: you choose next. Wrong: you lose the points and others can buzz. Tap too early and your buzzer locks!'],
@@ -87,6 +89,7 @@ export default {
       g.by = ids[0]; c.go('mode', 8); return c.sfx('buzz');
     }
     if (c.phase === 'solved') return pick(c);
+    if (c.phase === 'said') return reopen(c);
     if (!c.S.players[g.by]) return wrong(c); // they left: the others get their chance
     if (why === 'skip' && a === undefined) return solve(c, null); // the host moved on: nobody loses points
     if (c.phase === 'mode') return a === 'type' ? c.go('type', 25) : c.go('mc', 14);
@@ -96,7 +99,7 @@ export default {
   },
   view(c) {
     const g = c.g; if (c.phase === 'pick') return { pub: { chooser: g.chooser, board: g.grid.map(t => ({ name: t.name, icon: t.icon, open: t.qs.map(x => !!x) })) } };
-    const pub = { q: g.x.q, topic: g.topic, val: g.val, by: g.by, out: g.out, open: g.open }; if (c.phase === 'solved') pub.a = g.x.a;
+    const pub = { q: g.x.q, topic: g.topic, val: g.val, by: g.by, out: g.out, open: g.open }; if (c.phase === 'solved') { pub.a = g.x.a; pub.said = g.said; } if (c.phase === 'said') pub.said = g.tries[g.tries.length - 1].said;
     return { pub, priv: c.phase === 'mc' ? { [g.by]: { opts: g.opts } } : {} }; // the choices are only ever sent to the player who buzzed
   },
   tv(c) {
@@ -108,7 +111,9 @@ export default {
     }
     const who = g.by && c.S.players[g.by] ? face(c, g.by) : 'Someone', head = '<div class="qcard' + (g.tries.length || ph !== 'buzz' ? ' stay' : '') + '"><p class="kick">' + g.topic.icon + ' ' + esc(g.topic.name) + ' · ' + g.val + ' points</p><h2>' + esc(g.x.q) + '</h2></div>';
     const tries = g.tries.length ? '<div class="qtries">' + g.tries.map(t => '<div>' + face(c, t.id) + ' <s>' + (t.said ? esc(t.said) : 'No answer') + '</s> <b>−' + g.val + '</b></div>').join('') + '</div>' : '';
-    if (ph === 'solved') return head + '<div class="qans"><small>The answer</small>' + esc(g.x.a) + '</div>' + (g.typed && g.win[g.by] ? '<p class="note">' + who + ' typed “' + esc(g.said) + '”</p>' : '') + tries;
+    const card = (ok, said, pts) => '<div class="qsaid ' + (ok ? 'yes' : 'no') + '"><p>' + who + (said ? g.typed ? ' typed' : ' said' : ' ran out of time') + '</p><h2>' + (said ? '“' + esc(said) + '”' : '…') + '</h2><b class="stamp">' + (ok ? '✓ Correct!' : '✗ Wrong!') + '</b><em>' + pts + '</em></div>';
+    if (ph === 'said') return head + card(false, g.tries[g.tries.length - 1].said, '−' + g.val);
+    if (ph === 'solved') return head + (g.win[g.by] ? card(true, g.said, '+' + g.gain) + (norm(g.said) === norm(g.x.a) ? '' : '<p class="note">The answer: ' + esc(g.x.a) + '</p>') : '<div class="qans"><small>The answer</small>' + esc(g.x.a) + '</div>') + tries;
     if (ph === 'buzz') return head + tries + '<div class="qlight' + (g.live ? ' live' : '') + '">' + (g.live ? 'BUZZ!' : 'Get ready…') + '</div><div class="qwho">' + fresh(c).map(id => face(c, id, g.pass[id] ? 'out' : '')).join('') + '</div>';
     return head + '<div class="qbuzz"><i>🔔</i>' + who + '</div><p class="note">' + (ph === 'mode' ? 'Type it for ' + g.val * 2 + ', or pick from ' + ['', 'one', 'two', 'three', 'four'][g.opts.length] + ' for ' + g.val + '?' : ph === 'type' ? 'Typing the answer for ' + g.val * 2 + ' points…' : 'Choosing from ' + g.opts.length + ' answers for ' + g.val + ' points…') + '</p>' + tries;
   },
@@ -116,6 +121,7 @@ export default {
     const b = p.pub, qn = '<p class="q">' + esc(b.q) + '</p>';
     if (p.phase === 'pick') return b.chooser !== p.id ? wait('👀', esc(p.name(b.chooser)) + ' is choosing', 'Get your buzzer finger ready.') : p.acted !== undefined ? wait('✅', 'Good choice') :
       '<p class="q">Pick a question</p>' + b.board.map((t, c) => t.open.some(Boolean) ? '<div class="qrow"><span>' + t.icon + ' ' + esc(t.name) + '</span><div>' + t.open.map((o, r) => '<button data-c="' + c + '" data-r="' + r + '"' + (o ? '' : ' disabled') + '>' + (o ? VALUES[r] : '') + '</button>').join('') + '</div></div>' : '').join('');
+    if (p.phase === 'said') return b.by === p.id ? wait('😬', b.said ? '“' + esc(b.said) + '” is wrong' : 'Out of time', '−' + b.val + ' points') : wait('❌', esc(p.name(b.by)) + (b.said ? ' said “' + esc(b.said) + '”' : ' ran out of time'), b.out.includes(p.id) ? 'That’s wrong too.' : 'Wrong! Get ready to buzz.');
     if (p.phase === 'solved') return wait(b.out.includes(p.id) ? '😬' : '💡', esc(b.a), b.out.includes(p.id) ? 'You lost ' + b.val + ' points.' : 'That was the answer.');
     if (p.phase === 'buzz') {
       if (b.out.includes(p.id)) return wait('😬', '−' + b.val + ' points', 'The others can buzz in now.');

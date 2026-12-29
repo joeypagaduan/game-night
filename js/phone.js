@@ -2,6 +2,7 @@
 import { GAMES } from './games/index.js';
 import { esc, toast, keepAwake, capsuleLink } from './util.js';
 import { wait, speed } from './ui.js';
+import { medal, trophy, PLACE } from './awards.js';
 import { OPTS } from './options.js';
 const FACES = ['🦊', '🐼', '🐸', '🦄', '🐙', '🦖', '🐝', '🦩', '🐧', '🦁', '🐨', '🐳', '🍕', '🌮', '🍩', '🥑', '🎸', '🚀', '👑', '👻', '🤖', '🧙', '🕺', '💃'];
 const store = (k, v) => { try { if (v === undefined) return JSON.parse(localStorage.getItem(k)); localStorage.setItem(k, JSON.stringify(v)); } catch (e) { return null; } };
@@ -78,7 +79,11 @@ export async function start(app, fb, code) {
     const p = room.phase; veils();
     if (p === 'lobby') return lobby();
     if (p === 'stand') { const t = tonight(); return set('stand' + room.k, wait(t.place === 1 ? '👑' : '⭐', 'You’re ' + NTH(t.place) + ' tonight', t.stars + ' ★ so far')); }
-    if (p === 'crown') { const t = tonight(); if (t.place === 1 && t.stars) return set('win' + room.k, '<div class="yay" style="--late:300ms">' + bits() + '<div class="ring"></div><div class="ic">🏆</div><h2>You’re the champion!</h2><p>' + t.stars + ' ★</p></div>', () => { if (navigator.vibrate) navigator.vibrate([60, 60, 60, 60, 240]); }); return set('crown' + room.k, wait('👏', 'You came ' + NTH(t.place), t.stars + ' ★ tonight')); }
+    if (p === 'crown') { // nothing is given away before the TV announces it
+      const C = room.pub, i = C.rows.findIndex(r => r.id === id), r = C.rows[i], out = r && i >= C.rows.length - C.n, last = C.n === C.rows.length;
+      if (!out) return set('awards' + room.k + C.rolling, wait(C.rolling ? '🥁' : '🎬', C.rolling ? 'It’s down to the champion…' : 'The awards are starting', 'Watch the TV. Your moment is coming.'));
+      return set('prize' + room.k + (r.place === 1 || last), '<div class="yay award" style="--late:500ms">' + bits() + '<div class="ring"></div><div class="ic">' + (r.place === 1 ? '🏆' : r.place < 4 ? medal(r.place) : trophy()) + '</div><h2>' + (r.place === 1 ? 'You’re the champion!' : r.place < 4 ? PLACE[r.place] + '!' : 'Participation trophy!') + '</h2><p class="aw">' + (r.line ? esc(r.line) + '<br>' : '') + r.stars + ' ★</p></div>', () => { if (navigator.vibrate) navigator.vibrate(r.place === 1 ? [60, 60, 60, 60, 60, 60, 400] : [60, 60, 160]); });
+    }
     const G = games[room.game];
     if (room.tie && !room.tie.includes(id)) return set('tie' + room.k, wait('⚔️', 'Sudden death!', room.tie.map(i => esc(nm(i))).join(' and ') + ' are tied. Cheer them on!'));
     if (room.tie && p === 'intro') return set('intro' + room.k, wait('⚔️', 'Sudden death!', 'You’re tied for first. Tap at exactly zero to win the night.') + '<button class="btn" data-go>Start now</button>', () => { body.querySelector('[data-go]').onclick = () => cmd({ do: 'go' }); });
@@ -141,7 +146,7 @@ export async function start(app, fb, code) {
     const A = {
       no: () => go('menu'), back: () => go('menu'), close: () => go(false), options: () => go('options'), players: () => go('players'), pause: () => cmd({ do: 'pause' }), resume: () => cmd({ do: 'resume' }), skip: () => cmd({ do: 'skip' }),
       yes: () => { const m = sure.m; sure = null; menu = false; if (m === 'leave') leave(); else cmd(m); },
-      end: () => ask('End this game?', 'Everyone goes back to the game list. Stars already won are kept.', 'End the game', { do: 'end' }), reset: () => ask('Reset the night?', 'Stops any game and sets everyone’s stars back to zero.', 'Reset', { do: 'reset' }),
+      end: () => ask('End this game?', 'The points so far count toward the night.', 'End the game', { do: 'end' }), reset: () => ask('Reset the night?', 'Stops any game and sets everyone’s stars back to zero.', 'Reset', { do: 'reset' }),
       exit: () => ask('Close the room?', 'The night ends for everyone, and scores are lost.', 'Close the room', { do: 'exit' }), leave: () => ask('Leave the game?', 'The next person who joined becomes the host.', 'Leave', 'leave')
     };
     veil.querySelectorAll('[data-k]').forEach(e => { e.onclick = A[e.dataset.k]; });
@@ -153,7 +158,7 @@ export async function start(app, fb, code) {
   const hbt = setInterval(() => { if (document.visibilityState !== 'hidden') beat(false); }, 20000);
   const iv = setInterval(() => {
     if (!room || !room.players || room.closed) return; if (note && Date.now() > noteT) note = null; veils();
-    const s = room.endsAt && room.phase !== 'over' && room.phase !== 'intro' ? Math.max(0, Math.ceil((room.endsAt - (room.frozen || now())) / 1000)) : 0, t = !s || left || (room.game === 'countdown') ? '' : s > 99 ? Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') : String(s);
+    const s = room.endsAt && room.phase !== 'crown' && room.phase !== 'over' && room.phase !== 'intro' ? Math.max(0, Math.ceil((room.endsAt - (room.frozen || now())) / 1000)) : 0, t = !s || left || (room.game === 'countdown') ? '' : s > 99 ? Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') : String(s);
     if (timer.textContent !== t) { timer.textContent = t; timer.classList.toggle('hot', s <= 5); }
     if (auto && autoK === room.k && !room.frozen && now() >= room.endsAt) { const f = auto; auto = null; f(); }
   }, 150);
