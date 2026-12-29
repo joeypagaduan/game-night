@@ -29,7 +29,7 @@ export default {
     const g = c.g;
     if (c.phase === 'pick') {
       const other = c.ps().find(id => id !== g.hot), a = c.acts[g.hot], b = c.acts[other];
-      g.a = a; g.b = b; g.other = other; g.ok = a !== undefined && a === b; if (g.ok) { c.add(other, 100); g.hits++; } c.sfx(g.ok ? 'yay' : 'womp'); return c.go('reveal', 9);
+      g.a = a; g.b = b; g.other = other; g.ok = a !== undefined && a === b; if (g.ok) { c.add(other, 100); g.hits++; } c.sfx('reveal', !g.ok); return c.go('reveal', 10);
     }
     if (c.phase === 'write') {
       const real = tidy(c.acts[g.hot]); if (!real) { g.opts = null; return c.go('reveal', 5); }
@@ -45,7 +45,7 @@ export default {
     if (c.phase === 'vote') {
       g.opts.forEach(o => { o.v = []; });
       Object.keys(c.acts).forEach(id => { const o = g.opts[c.acts[id]]; if (!o || id === g.hot || o.by.includes(id) || g.knew.includes(id)) return; o.v.push(id); if (o.real) { c.add(id, 100); c.add(g.hot, 25); } else o.by.forEach(b => c.add(b, 50)); });
-      c.sfx('yay'); return c.go('reveal', 9 + g.opts.length);
+      c.sfx('reveal'); return c.go('reveal', 10 + g.opts.length);
     }
     round(c);
   },

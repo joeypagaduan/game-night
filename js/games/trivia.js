@@ -22,7 +22,7 @@ export default {
     if (c.phase === 'cat') { let i = c.acts[g.picker]; if (!g.cats.includes(i)) i = g.cats[c.rnd(g.cats.length)]; g.cat = i; g.done.push(i); g.qs = c.pick('trivia' + i, CATS[i].qs, PER); g.i = 0; return ask(c); }
     if (c.phase === 'ask') {
       g.got = {}; g.sel = {}; c.ps().forEach(id => { const a = c.acts[id]; if (!a) return; g.sel[id] = a.v; if (a.v === g.right) { const pts = 100 + Math.round(100 * Math.max(0, Math.min(1, 1 - (+a.ms || 0) / c.S.dur))); g.got[id] = pts; c.add(id, pts); } });
-      c.sfx(Object.keys(g.got).length ? 'yay' : 'womp'); return c.go('answer', 7);
+      c.sfx('reveal', !Object.keys(g.got).length); return c.go('answer', 8);
     }
     g.i++; if (g.i < g.qs.length) return ask(c); pickCat(c);
   },

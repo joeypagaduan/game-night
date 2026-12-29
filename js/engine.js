@@ -31,7 +31,7 @@ export class Engine {
   }
   add(pid, pts) { this.g.pts[pid] = (this.g.pts[pid] || 0) + pts; }
   go(phase, secs) { const S = this.S; S.phase = phase; S.k++; S.acts = {}; S.early = false; S.dur = secs * 1000 * (this.io.speed || 1); S.endsAt = this.now() + S.dur; this.dirty = true; this.sfx('phase'); }
-  sfx(n) { if (this.io.sfx) this.io.sfx(n); }
+  sfx(n, opt) { if (this.io.sfx) this.io.sfx(n, opt); }
   /** People who joined since the game started come in at the next round. */
   admit() { this.ids().forEach(id => { if (!this.g.ps.includes(id)) this.g.ps.push(id); }); }
   /** Ends the game. opt.stars: { pid: n } for co-op games; otherwise stars go by place. */

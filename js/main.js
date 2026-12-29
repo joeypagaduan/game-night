@@ -20,7 +20,7 @@ async function route() {
   }
 }
 function home() {
-  app.innerHTML = page('<h1 class="logo">Game Night</h1><form><label>Room code<input name="c" class="code" maxlength="4" autocomplete="off" autocapitalize="characters" placeholder="ABCD"></label><button class="btn">Join</button></form><p class="hint center">The code is on the TV.</p><a class="btn ghost" href="#/tv">This is the TV</a>');
+  app.innerHTML = page('<h1 class="logo">Game Night</h1><p class="credit">coded by <b>whathappened</b></p><form><label>Room code<input name="c" class="code" maxlength="4" autocomplete="off" autocapitalize="characters" placeholder="ABCD"></label><button class="btn">Join</button></form><p class="hint center">The code is on the TV.</p><a class="btn ghost" href="#/tv">This is the TV</a>');
   const f = app.querySelector('form'); f.onsubmit = e => { e.preventDefault(); const c = f.c.value.trim().toUpperCase(); if (c.length === 4) location.hash = '#/' + c; else toast('Codes have 4 letters.'); };
 }
 function capsule(v) {

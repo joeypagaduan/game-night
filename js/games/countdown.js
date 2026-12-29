@@ -29,7 +29,7 @@ export default {
     const g = c.g, t = (c.now() - g.t0) / 1000, s = Math.floor(t); let txt;
     if (t < 0) txt = 'Get ready'; else if (t < g.R.dark) txt = String(g.R.from - s); else txt = g.R.fake ? String(3 + (s * 7) % 19) : '?';
     if (c.S.early) txt = '✓';
-    if (n.textContent !== txt) { n.textContent = txt; n.className = 'num' + (t < 0 ? ' small' : t >= g.R.dark ? ' dark' : ''); if (t >= 0 && t < g.R.dark) c.sfx('tick'); }
+    if (n.textContent !== txt) { n.textContent = txt; if (n.animate && !g.R.fake) n.animate([{ transform: 'scale(1.25)' }, { transform: 'scale(1)' }], { duration: 380, easing: 'cubic-bezier(.2,.9,.3,1.3)' }); n.className = 'num' + (t < 0 ? ' small' : t >= g.R.dark ? ' dark' : ''); if (t >= 0 && t < g.R.dark) c.sfx('tick'); }
   },
   phone(p) {
     if (p.phase === 'res') { const r = p.pub.res.find(x => x.id === p.id); return r ? wait(Math.abs(r.ms) < 150 ? '🎯' : '⏱️', secs(r.ms), '+' + r.pts + ' points') : wait('😴', 'You didn’t tap'); }

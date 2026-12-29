@@ -6,7 +6,7 @@ const FACES = ['🦊', '🐼', '🐸', '🦄', '🐙', '🦖', '🐝', '🦩', '
 const store = (k, v) => { try { if (v === undefined) return JSON.parse(localStorage.getItem(k)); localStorage.setItem(k, JSON.stringify(v)); } catch (e) { return null; } };
 
 export async function start(app, fb, code) {
-  const id = fb.uid(), subs = []; let room = null, priv = null, me = await fb.getMe(code).catch(() => null), key = '', auto = null, autoK = 0, menu = false, off = 0, face = '', joining = false, gone = false;
+  const id = fb.uid(), subs = []; let room = null, priv = null, me = await fb.getMe(code).catch(() => null), key = '', lastKind = '', auto = null, autoK = 0, menu = false, off = 0, face = '', joining = false, gone = false;
   const now = () => Date.now() + off, games = Object.fromEntries(GAMES.map(g => [g.id, g]));
   app.innerHTML = '<main class="phone"><header><span class="me"></span><span class="timer"></span><button class="dots" aria-label="Menu">⋯</button></header><div class="body"></div><div class="veil"></div></main>';
   app.firstChild.addEventListener('submit', e => e.preventDefault()); // a form must never reload the page mid-game
@@ -21,11 +21,11 @@ export async function start(app, fb, code) {
     return { G, ready, id, phase: room.phase, pub: room.pub, priv: room.need.includes(id) && ready ? priv.v : null, acted: me && me.act && me.act.k === room.k ? me.act.v : undefined,
       endsAt: room.endsAt, dur: room.dur, now, name: nm, send, toast, auto: f => { auto = f; autoK = room.k; } };
   }
-  function set(k, html, bind) { if (k === key) return; key = k; auto = null; body.innerHTML = html; body.scrollTop = 0; if (bind) bind(); }
+  function set(k, html, bind) { if (k === key) return; key = k; auto = null; const kind = k.replace(/[^a-z].*/, ''), again = kind === 'lobby' && lastKind === kind; lastKind = kind; body.innerHTML = html; body.scrollTop = 0; body.classList.remove('in'); if (!again) { void body.offsetWidth; body.classList.add('in'); } body.dataset.p = room && room.phase || ''; if (bind) bind(); }
 
   function join() {
     const saved = store('gn_me') || {}; face = face || saved.emoji || FACES[Math.floor(Math.random() * FACES.length)];
-    set('join', '<h1>Join the game</h1><form><label>Your name<input name="n" maxlength="14" autocomplete="off" value="' + esc(saved.name || '') + '"></label><p class="hint">Pick a face</p><div class="picker">' + FACES.map(f => '<button type="button" data-f="' + f + '">' + f + '</button>').join('') + '</div><button class="btn">I’m in</button></form>', () => {
+    set('join', '<h1>Join the game</h1><form><label>Your name<input name="n" maxlength="14" autocomplete="off" value="' + esc(saved.name || '') + '"></label><p class="hint">Pick a face</p><div class="picker">' + FACES.map(f => '<button type="button" data-f="' + f + '">' + f + '</button>').join('') + '</div><button class="btn">I’m in</button></form><p class="credit">coded by <b>whathappened</b></p>', () => {
       const f = body.querySelector('form'), sel = () => body.querySelectorAll('[data-f]').forEach(b => b.classList.toggle('on', b.dataset.f === face)); sel();
       body.querySelectorAll('[data-f]').forEach(b => { b.onclick = () => { face = b.dataset.f; sel(); }; });
       f.onsubmit = async e => { e.preventDefault(); const name = f.n.value.trim(); if (!name) return toast('What should we call you?'); store('gn_me', { name, emoji: face }); joining = true; keepAwake(); paint(); try { await fb.setMe(code, { name, emoji: face }); } catch (x) { joining = false; err(x); paint(); } };

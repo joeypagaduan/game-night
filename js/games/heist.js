@@ -66,7 +66,7 @@ function lock(c) {
   c.go('lock', 1); c.S.dur = g.full; c.S.endsAt = c.now() + g.left; // one clock for all the locks
 }
 function solved(c, skipped) { const g = c.g; if (!skipped) g.left = c.S.endsAt - c.now(); else g.left = c.S.endsAt - c.now() - 30000; if (g.left <= 0) return done(c, false); g.state.push(skipped ? 'skip' : 'ok'); if (!skipped) c.sfx('yay'); c.go('open', 4); }
-function strike(c, msg) { const g = c.g; g.msg = msg + ' −15 seconds'; g.strikes++; c.S.endsAt -= 15000; c.dirty = true; c.sfx('womp'); }
+function strike(c, msg) { const g = c.g; g.msg = msg + ' −15 seconds'; g.strikes++; c.S.endsAt -= 15000; c.dirty = true; c.sfx('strike'); }
 function done(c, win) { const g = c.g, s = Math.max(0, Math.round(g.left / 1000)); c.finish({ stars: Object.fromEntries(c.ps().map(id => [id, win ? (g.strikes ? 4 : 5) : 1])), lost: !win, title: win ? 'The ball drops on time!' : 'Stuck at the top…', note: win ? Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') + ' to spare, ' + g.strikes + ' mistake' + (g.strikes === 1 ? '' : 's') + '.' : 'You opened ' + g.state.filter(x => x === 'ok').length + ' of ' + g.plan.length + ' locks. Try again?' }); }
 export default {
   id: 'heist', name: 'Team Heist', nyeName: 'Save the Ball Drop', icon: '🔐', blurb: 'One team, one clock, lots of shouting', mins: 7,
@@ -89,8 +89,8 @@ export default {
   press(c) {
     const g = c.g, t = c.ps().map(id => c.acts[id]).filter(v => v && v.a === g.att).map(v => v.t), all = c.ps().length;
     const need = c.now() - g.pt > 30000 && all > 2 ? all - 1 : all; // after half a minute, one phone may be missing
-    if (t.length >= need) { const s = Math.max(...t) - Math.min(...t); g.first = 0; if (s <= 1000) return solved(c); g.att++; g.msg = 'You were ' + (s / 1000).toFixed(1) + ' seconds apart. Get within 1 second.'; c.dirty = true; c.sfx('womp'); }
-    else if (g.first && c.now() - g.first > 5000) { g.first = 0; g.att++; g.msg = 'Only ' + t.length + ' of ' + all + ' pressed. Try again, together.'; c.dirty = true; c.sfx('womp'); }
+    if (t.length >= need) { const s = Math.max(...t) - Math.min(...t); g.first = 0; if (s <= 1000) return solved(c); g.att++; g.msg = 'You were ' + (s / 1000).toFixed(1) + ' seconds apart. Get within 1 second.'; c.dirty = true; c.sfx('strike'); }
+    else if (g.first && c.now() - g.first > 5000) { g.first = 0; g.att++; g.msg = 'Only ' + t.length + ' of ' + all + ' pressed. Try again, together.'; c.dirty = true; c.sfx('strike'); }
   },
   tick(c) { if (c.phase === 'lock' && c.g.t === 'press' && c.g.first) this.press(c); },
   view(c) {

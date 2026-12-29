@@ -69,7 +69,7 @@ export default {
     if (c.phase === 'show') {
       const [i, n] = g.show, ch = g.chains[i], it = n ? ch.items[n - 1] : null, trail = '<div class="trail"><span>' + esc(ch.t) + '</span>' + ch.items.slice(0, Math.max(0, n - 1)).map(x => x.art ? drawing(x.art) : '<span>' + esc(x.t) + '</span>').join('') + '</div>';
       if (!it) return big('Doodle ' + (i + 1) + ' of ' + g.chains.length + ' started as…', '“' + esc(ch.t) + '”');
-      return trail + (it.art ? '<div class="easel center">' + drawing(it.art) + '</div><p class="cap">' + face(c, it.by) + ' drew this</p>' : big(face(c, it.by) + ' guessed', '“' + esc(it.t) + '”')) + (n === ch.items.length ? '<p class="note">' + (ch.ok ? 'It survived! +50 each' : 'Started as “' + esc(ch.t) + '”') + '</p>' : '');
+      return trail + (it.art ? '<div class="easel center">' + drawing(it.art, 'self') + '</div><p class="cap">' + face(c, it.by) + ' drew this</p>' : big(face(c, it.by) + ' guessed', '“' + esc(it.t) + '”')) + (n === ch.items.length ? '<p class="note">' + (ch.ok ? 'It survived! +50 each' : 'Started as “' + esc(ch.t) + '”') + '</p>' : '');
     }
     if (c.phase === 'fav') return big('', 'Vote for your favorite') + '<div class="gal">' + g.gallery.map(x => '<figure>' + drawing(x.art) + '<figcaption>' + esc(x.of) + '</figcaption></figure>').join('') + '</div>' + waitRow(c, c.ps());
     return big('Crowd favorite', g.best.length ? '' : 'Nobody voted. Tough crowd.') + '<div class="gal best">' + g.best.map(x => '<figure>' + drawing(x.art) + '<figcaption>' + esc(x.of) + '<br>' + face(c, x.by) + ' +' + x.v * 100 + '</figcaption></figure>').join('') + '</div>';
