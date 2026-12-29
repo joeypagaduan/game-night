@@ -1,7 +1,7 @@
 // Moving around the TV with a game controller or a keyboard. Works on whatever has data-nav in the current layer.
 // Steam may pass the controller through as a gamepad, or turn it into arrow keys and Enter; both work.
-export function createNav({ layer, press, adjust, back, menu, moved }) {
-  let cur = '', gone = false, lastDo = {}, held = {}, raf = 0; const memory = {};
+export function createNav({ layer, press, adjust, back, menu, moved, seen = () => {} }) {
+  let cur = '', gone = false, lastDo = {}, held = {}, raf = 0, padId = '', lastBtn = -1; const memory = {};
   const items = l => [...l.querySelectorAll('[data-nav]')].filter(e => !e.disabled && e.offsetParent);
   function paint() {
     const l = layer(); document.querySelectorAll('.sel').forEach(e => { if (!l || !l.contains(e)) e.classList.remove('sel'); }); if (!l) return null;
@@ -21,17 +21,18 @@ export function createNav({ layer, press, adjust, back, menu, moved }) {
     if (a === 'up') move(0, -1); else if (a === 'down') move(0, 1); else if (a === 'left') move(-1, 0); else if (a === 'right') move(1, 0);
     else if (a === 'ok') { const e = paint(); if (e) press(e.dataset.nav); } else if (a === 'back') back(); else if (a === 'menu') menu();
   }
-  const KEYS = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', Enter: 'ok', ' ': 'ok', Escape: 'back', Backspace: 'back', m: 'menu', Tab: 'menu' };
-  const onKey = e => { const a = KEYS[e.key]; if (!a || e.ctrlKey || e.altKey || e.metaKey) return; e.preventDefault(); if (e.repeat && (a === 'ok' || a === 'back' || a === 'menu')) return; act(a); };
+  const KEYS = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', Enter: 'ok', ' ': 'ok', Escape: 'back', Backspace: 'back', m: 'menu', Tab: 'menu', w: 'up', a: 'left', s: 'down', d: 'right', W: 'up', A: 'left', S: 'down', D: 'right', NumpadEnter: 'ok', PageUp: 'left', PageDown: 'right' };
+  const onKey = e => { const a = KEYS[e.key]; seen('key', e.key === ' ' ? 'Space' : e.key); if (!a || e.ctrlKey || e.altKey || e.metaKey) return; e.preventDefault(); if (e.repeat && (a === 'ok' || a === 'back' || a === 'menu')) return; act(a); };
   const onClick = e => { const el = e.target.closest('[data-nav]'), l = layer(); if (!el || !l || !l.contains(el) || el.disabled) return; memory[l.dataset.layer || 'main'] = el.dataset.nav; paint(); if ('opt' in el.dataset) adjust(el.dataset.nav, 1); else press(el.dataset.nav); };
   const onOver = e => { if (!e.movementX && !e.movementY) return; const el = e.target.closest('[data-nav]'), l = layer(); if (el && l && l.contains(el) && !el.disabled) { memory[l.dataset.layer || 'main'] = el.dataset.nav; paint(); } };
   function poll() {
     if (gone) return; raf = requestAnimationFrame(poll);
     const now = performance.now(), down = {};
     for (const p of navigator.getGamepads ? navigator.getGamepads() : []) {
-      if (!p || !p.connected) continue; const b = i => p.buttons[i] && p.buttons[i].pressed, x = p.axes[0] || 0, y = p.axes[1] || 0, std = p.mapping === 'standard', hx = std ? 0 : p.axes[6] || 0, hy = std ? 0 : p.axes[7] || 0;
+      if (!p || !p.connected) continue; const b = i => p.buttons[i] && (p.buttons[i].pressed || p.buttons[i].value > 0.5), x = p.axes[0] || 0, y = p.axes[1] || 0, std = p.mapping === 'standard', hx = std ? 0 : p.axes[6] || 0, hy = std ? 0 : p.axes[7] || 0;
       if (b(12) || y < -0.6 || hy < -0.6) down.up = 1; if (b(13) || y > 0.6 || hy > 0.6) down.down = 1; if (b(14) || x < -0.6 || hx < -0.6) down.left = 1; if (b(15) || x > 0.6 || hx > 0.6) down.right = 1;
-      if (b(0)) down.ok = 1; if (b(1)) down.back = 1; if (b(9)) down.menu = 1;
+      if (b(0)) down.ok = 1; if (b(1)) down.back = 1; if (b(9) || (!std && b(7))) down.menu = 1;
+      const n = p.buttons.findIndex((_, i) => b(i)); const nm = String(p.id || 'Controller'); if (padId !== nm) { padId = nm; seen('pad', nm); } if (n >= 0 && n !== lastBtn) seen('button', n); lastBtn = n;
     }
     for (const a of ['up', 'down', 'left', 'right', 'ok', 'back', 'menu']) {
       if (!down[a]) { held[a] = 0; continue; }

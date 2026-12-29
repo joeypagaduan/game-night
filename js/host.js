@@ -57,9 +57,10 @@ async function session(app, fb, again) {
   let saved = null; try { saved = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
   if (saved && (Date.now() - saved.t > 12 * 3600e3 || saved.me !== fb.uid())) saved = null;
   document.body.className = 'tvmode'; applyLook();
+  let pad = '';
   const resume = await new Promise(res => {
-    app.innerHTML = '<div class="tvstart" data-layer="start"><div class="rays"></div><h1 class="logo live" aria-label="Game Night">' + logo('Game Night') + '</h1><p class="credit">coded by <b>whathappened</b></p><button class="btn" data-nav="go" data-first data-a="' + (saved ? 1 : 0) + '">' + (saved ? 'Back to room ' + saved.code : 'Start the show') + '</button>' + (saved ? '<button class="btn ghost" data-nav="new" data-a="0">New room</button>' : '') + '<p class="hint">Controller: move with the D-pad, choose with ✕</p></div>';
-    const nav = createNav({ layer: () => app.querySelector('.tvstart'), adjust() {}, back() {}, menu() {}, moved: () => FX.sound('move'), press: id => { nav.stop(); FX.unlockSound(); if (document.documentElement.requestFullscreen && !document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {}); res(!!saved && id === 'go'); } });
+    app.innerHTML = '<div class="tvstart" data-layer="start"><div class="rays"></div><h1 class="logo live" aria-label="Game Night">' + logo('Game Night') + '</h1><p class="credit">coded by <b>whathappened</b></p><button class="btn" data-nav="go" data-first data-a="' + (saved ? 1 : 0) + '">' + (saved ? 'Back to room ' + saved.code : 'Start the show') + '</button>' + (saved ? '<button class="btn ghost" data-nav="new" data-a="0">New room</button>' : '') + '<p class="hint" id="pad">No controller seen yet. Press any button on it.</p></div>';
+    const nav = createNav({ layer: () => app.querySelector('.tvstart'), adjust() {}, back() {}, menu() {}, moved: () => FX.sound('move'), seen: (k, v) => { const el = document.getElementById('pad'); if (k === 'pad') pad = v.replace(/ \(.*/, ''); if (el) el.textContent = (pad ? '🎮 ' + pad + ' connected' : 'Keyboard connected') + (k === 'pad' ? '. Move with the D-pad, choose with the bottom button.' : ' · last pressed: ' + (k === 'key' ? v + ' key' : 'button ' + v)); }, press: id => { nav.stop(); FX.unlockSound(); if (document.documentElement.requestFullscreen && !document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {}); res(!!saved && id === 'go'); } });
     nav.paint();
   });
   if (!resume) saved = null;
@@ -156,7 +157,7 @@ async function session(app, fb, again) {
     applyLook(); FX.sound('ok'); last = ''; eng.dirty = true; eng.flush();
   }
   let optFrom = null;
-  function back() { if (closed || S.mid) return; if (S.ask) { if (S.ask) tv({ do: 'answer', yes: false }); return; } if (page === 'confirm') { const f = confirm && confirm.from; confirm = null; if (f && f !== 'confirm') open(f); else close(); } else if (page === 'main' || (page === 'options' && !S.game && optFrom === 'lobby')) close(); else if (page) open('main'); else if (S.game) open('main'); }
+  function back() { if (closed || S.mid) return; if (S.ask) { if (S.ask) tv({ do: 'answer', yes: false }); return; } if (page === 'confirm') { const f = confirm && confirm.from; confirm = null; if (f && f !== 'confirm') open(f); else close(); } else if (page === 'main' || (page === 'options' && !S.game && optFrom === 'lobby')) close(); else if (page) open('main'); else open('main'); }
   const nav = createNav({ layer: () => S.mid || closed ? null : menuEl.firstChild ? menuEl : main, press: id => { if (id === 'options') optFrom = 'lobby'; if (id === 'm-options') optFrom = null; press(id); }, adjust, back: () => { if (page || S.ask) FX.sound('back'); back(); }, menu: () => { if (closed || S.mid || S.ask) return; FX.sound('ok'); if (page) close(); else open('main'); }, moved: () => FX.sound('move') });
 
   /* ----- drawing ----- */
