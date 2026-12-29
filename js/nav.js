@@ -17,13 +17,15 @@ export function createNav({ layer, press, adjust, back, menu, moved, seen = () =
     items(l).forEach(e => { if (e === el || (dx && !row && e.closest('.acts'))) return; const [a, b] = c(e), main = dx ? (a - x) * dx : (b - y) * dy, side = Math.abs(dx ? b - y : a - x); if (main < 4) return; const s = main + side * 2.2; if (s < score) { score = s; best = e; } });
     if (best) { memory[l.dataset.layer || 'main'] = best.dataset.nav; paint(); best.scrollIntoView({ block: 'nearest' }); moved(); }
   }
-  function act(a) {
-    const t = performance.now(); if (t - (lastDo[a] || -1e3) < 70) return; lastDo[a] = t; // the same press can arrive as both a button and a key
+  let src = '', srcT = -1e4;
+  function act(a, from) {
+    const t = performance.now(); if (src !== from && t - srcT < 700) return; src = from; srcT = t; // Steam can send keys while Chrome also sees the controller: listen to one at a time
+    if (t - (lastDo[a] || -1e3) < 70) return; lastDo[a] = t; // the same press can arrive as both a button and a key
     if (a === 'up') move(0, -1); else if (a === 'down') move(0, 1); else if (a === 'left') move(-1, 0); else if (a === 'right') move(1, 0);
     else if (a === 'ok') { const e = paint(); if (e) press(e.dataset.nav); } else if (a === 'back') back(); else if (a === 'menu') menu();
   }
   const KEYS = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', Enter: 'ok', ' ': 'ok', Escape: 'back', Backspace: 'back', m: 'menu', Tab: 'menu', w: 'up', a: 'left', s: 'down', d: 'right', W: 'up', A: 'left', S: 'down', D: 'right', NumpadEnter: 'ok', PageUp: 'left', PageDown: 'right' };
-  const onKey = e => { const a = KEYS[e.key]; seen('key', e.key === ' ' ? 'Space' : e.key); if (!a || e.ctrlKey || e.altKey || e.metaKey) return; e.preventDefault(); if (e.repeat && (a === 'ok' || a === 'back' || a === 'menu')) return; act(a); };
+  const onKey = e => { const a = KEYS[e.key]; seen('key', e.key === ' ' ? 'Space' : e.key); if (!a || e.ctrlKey || e.altKey || e.metaKey) return; e.preventDefault(); if (e.repeat && (a === 'ok' || a === 'back' || a === 'menu')) return; act(a, 'key'); };
   const onClick = e => { const el = e.target.closest('[data-nav]'), l = layer(); if (!el || !l || !l.contains(el) || el.disabled) return; memory[l.dataset.layer || 'main'] = el.dataset.nav; paint(); if ('opt' in el.dataset) adjust(el.dataset.nav, 1); else press(el.dataset.nav); };
   const onOver = e => { if (!e.movementX && !e.movementY) return; const el = e.target.closest('[data-nav]'), l = layer(); if (el && l && l.contains(el) && !el.disabled) { memory[l.dataset.layer || 'main'] = el.dataset.nav; paint(); } };
   function poll() {
@@ -38,7 +40,7 @@ export function createNav({ layer, press, adjust, back, menu, moved, seen = () =
     for (const a of ['up', 'down', 'left', 'right', 'ok', 'back', 'menu']) {
       if (!down[a]) { held[a] = 0; continue; }
       const rep = a === 'up' || a === 'down' || a === 'left' || a === 'right';
-      if (!held[a]) { held[a] = now + 420; act(a); } else if (rep && now > held[a]) { held[a] = now + 130; act(a); }
+      if (!held[a]) { held[a] = now + 420; act(a, 'pad'); } else if (rep && now > held[a]) { held[a] = now + 130; act(a, 'pad'); }
     }
   }
   // a button already held when a screen opens doesn't count as a new press

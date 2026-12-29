@@ -21,6 +21,7 @@ Paste `firestore.rules` into Firebase console > Firestore Database > Rules, then
 ## Good to know
 
 - **Controller on the TV:** D-pad or stick to move, ✕ to choose, ○ to go back, OPTIONS for the menu (skip, end, options, players, reset, close the room). Arrow keys, Enter, Esc and Tab do the same.
+- **Controllers on a Steam Deck:** in Desktop Mode, run `curl -fsSL https://joeypagaduan.github.io/game-night/deck/setup.sh | bash`, restart, then pick the *Game Night* layout under the game's controller settings, once per controller. The layouts send keys, so they work even when Chrome doesn't notice a controller. `deck/make-layouts.py` writes them.
 - **Options** (TV only): New Year's or anytime mode, game length, time to answer, who picks games, colors, text size, animations, music and sound volume.
 - **The host** is the first person to join. Their **⋯** button has the TV's controls: pause, skip, end, options, players, reset and close the room. Only the New Year's mode is left to the TV. If the host leaves, the next person takes over; the host or the TV can also hand it on.
 - **Reviews**: after each review but the last, an animated leaderboard shows the scores (not in Buzz In!, which has scores on its question board). The host's phone and the TV have a Normal / Fast switch (Review speed) during every review.
