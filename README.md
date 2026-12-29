@@ -22,7 +22,7 @@ Paste `firestore.rules` into Firebase console > Firestore Database > Rules, then
 
 - **Controller on the TV:** D-pad or stick to move, ✕ to choose, ○ to go back, OPTIONS for the menu (skip, end, options, players, reset, close the room). Arrow keys, Enter, Esc and Tab do the same.
 - **Controllers on a Steam Deck:** in Desktop Mode, run `curl -fsSL https://joeypagaduan.github.io/game-night/deck/setup.sh | bash`, restart, then pick the *Game Night* layout under the game's controller settings, once per controller. The layouts send keys, so they work even when Chrome doesn't notice a controller. `deck/make-layouts.py` writes them.
-- **Options** (TV only): New Year's or anytime mode, game length, time to answer, who picks games, colors, text size, animations, music and sound volume.
+- **Options** (TV only): New Year's or anytime mode, game length, time to answer, who picks games, who chooses trivia categories, colors, text size, animations, music and sound volume.
 - **The host** is the first person to join. Their **⋯** button has the TV's controls: pause, skip, end, options, players, reset and close the room. Only the New Year's mode is left to the TV. If the host leaves, the next person takes over; the host or the TV can also hand it on.
 - **Moving up and down**: wherever scores are shown, the points land first, then names slide to their new places with ▲ or ▼. That covers leaderboards, Buzz In!'s score row, final results and tonight's standings, which follow every game
 - **Reviews**: after each review but the last, an animated leaderboard shows the scores (not in Buzz In!, which has scores on its question board). The host's phone and the TV have a Normal / Fast switch (Review speed) during every review.
@@ -30,6 +30,8 @@ Paste `firestore.rules` into Firebase console > Firestore Database > Rules, then
 - **Ending a game early** keeps the points so far: stars go out by the current places and the night moves on. If nobody has scored yet, nothing counts and a planned game stays next in line.
 - **The awards** give every player a moment, from last place to first: participation trophies, medals and a podium for the top three, then the champion.
 - **Buzz In!** scoring: questions are worth 100 to 400. Typing the answer doubles it; a wrong answer costs the question's value. Tapping the buzzer before it opens locks it for 0.25 seconds, and every tap while it's locked starts that again. Typed answers forgive capitals, accents, small typos and spelled-out numbers. Like every game, only your place at the end earns stars.
+- **Trivia categories:** by default, both trivia games start with everyone adding a category to the pool, in the order they joined. With few players, some choose twice. The host can switch to random categories on the how-to-play screen (their phone or the TV) or in Options. Buzz In! always has the same number of questions: with more topics than usual, some squares start out empty. With more than six topics, six are drawn.
+- **No repeats:** the TV's browser remembers which questions it has asked, across both trivia games and from one night to the next, and only brings them back once the rest of that category has been used, longest ago first. The other games' prompts work the same way.
 - Other phones can leave, or ask the host to end the game or remove someone.
 - The TV shows who has locked in, and who has dropped out (locked their phone, switched apps, lost connection or left).
 - If the TV page reloads, *Back to room* carries on where it was. Phones rejoin by themselves.
@@ -38,7 +40,7 @@ Paste `firestore.rules` into Firebase console > Firestore Database > Rules, then
 
 ## Code
 
-`js/engine.js` runs the night (players, phases, timers, scores) and has no page code. Each file in `js/games/` is one game: its rules, its TV screens and its phone screens. Questions are in `js/content/`. `js/host.js` is the TV, `js/plan.js` the game night planner, `js/phone.js` a phone, `js/fb.js` Firebase, `js/mockfb.js` demo mode. Tests play every game with pretend players: `npm test`.
+`js/engine.js` runs the night (players, phases, timers, scores) and has no page code. Each file in `js/games/` is one game: its rules, its TV screens and its phone screens. Questions are in `js/content/`; the trivia bank is plain text in `js/content/bank/` (the format is explained in `js/content/quiz.js`). `js/host.js` is the TV, `js/plan.js` the game night planner, `js/phone.js` a phone, `js/fb.js` Firebase, `js/mockfb.js` demo mode. Tests play every game with pretend players: `npm test`.
 
 ## Phones that lag
 

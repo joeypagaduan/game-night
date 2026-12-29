@@ -84,3 +84,7 @@ summary { padding: 10px 0; color: var(--dim); } details .btn { margin-top: 0; }
 .award .ic svg { height: 190px; max-width: 80vw; } .award .ic { line-height: 1.3; } .yay p.aw { font-size: 27px; line-height: 1.35; } .award h2 { font-size: 40px; }
 
 .full { background: var(--ink2); border: 0; border-radius: 12px; width: 48px; height: 44px; padding: 11px 13px; line-height: 0; } html, body { overscroll-behavior: none; }
+
+/* choosing trivia categories */
+.catlist { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; padding-bottom: 20px; } .catlist button { display: flex; align-items: center; gap: 9px; text-align: left; border: 0; border-radius: 14px; background: var(--ink2); color: var(--text); padding: 9px 11px; min-height: 56px; font-weight: 800; font-size: 16px; line-height: 1.15; min-width: 0; } .catlist span { min-width: 0; overflow-wrap: anywhere; } .catlist i { font-style: normal; font-size: 25px; } .catlist small { display: block; color: var(--gold); font-size: 13px; } .catlist button:disabled { opacity: .5; } .catlist button:active { transform: scale(.95); }
+.catwho { text-align: center; } .catwho p { margin: 0 0 8px; color: var(--dim); } .catwho div { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .catwho button { border: 3px solid transparent; border-radius: 16px; background: var(--ink2); color: var(--text); padding: 13px 8px; font-weight: 900; } .catwho [aria-pressed=true] { border-color: var(--gold); }

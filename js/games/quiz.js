@@ -2,6 +2,7 @@
 import { esc, norm, lev } from '../util.js';
 import { face, scoreRow, big, wait } from '../ui.js';
 import { TOPICS } from '../content/quiz.js';
+import { draft } from './draft.js';
 export const VALUES = [100, 200, 300, 400];
 const L = 'ABCD', LOCK = 250, NET = 450; // after the first buzz arrives, how long to wait for one pressed earlier on a slower connection
 
@@ -36,6 +37,14 @@ export function right(typed, x) {
 }
 
 /* ----- the rules ----- */
+const wide = c => [3, 4, 6][c.opt('len', 1)]; // topics on the board
+/** Lays out the board. When players chose more topics than usual, every topic still gets a column (up to six) and the questions are
+    spread between them, so there are always as many questions as in a normal game, and as many of each value. */
+function deal(c, names) {
+  const nt = wide(c), n = Math.min(6, Math.max(nt, names.length)); names = names.length > n ? c.shuffle(names).slice(0, n) : names;
+  c.g.grid = names.map((name, i) => { const t = TOPICS.find(x => x.name === name); return { name, icon: t.icon, qs: VALUES.map((v, r) => (i + r * nt) % names.length < nt ? c.pick('qa', t.levels[r], 1)[0] : null) }; });
+  c.g.chooser = c.shuffle(c.ps())[0]; pick(c);
+}
 const cells = g => g.grid.flatMap((t, c) => t.qs.map((x, r) => x ? { c, r } : null)).filter(Boolean);
 function pick(c) {
   const g = c.g; c.admit(); if (!cells(g).length) return c.finish();
@@ -58,12 +67,9 @@ export default {
   id: 'quiz', name: 'Buzz In!', nyeName: 'Buzz In!', icon: '🔔', blurb: 'Pick a topic, race to the buzzer', mins: 10,
   how: ['Choose a question from the board. Harder ones are worth more.', 'Buzz in first, then type the answer for double points or pick from four choices.', 'Right: you choose next. Wrong: you lose the points and others can buzz. Tap too early and your buzzer locks!'],
   reviews: ['solved'],
-  start(c) {
-    const g = c.g, [nt, nv] = [[3, 4], [4, 4], [6, 4]][c.opt('len', 1)];
-    g.grid = c.pick('quiztopic', TOPICS.map(t => t.name), nt).map(name => { const t = TOPICS.find(x => x.name === name); return { name, icon: t.icon, qs: VALUES.slice(0, nv).map((v, r) => c.pick('quiz' + name + r, t.qs.slice(r * 3, r * 3 + 3), 1)[0]) }; });
-    g.chooser = c.shuffle(c.ps())[0]; pick(c);
-  },
-  wait(c) { return c.phase === 'pick' ? [c.g.chooser] : ['mode', 'type', 'mc'].includes(c.phase) ? [c.g.by] : null; },
+  drafts: true,
+  start(c) { const nt = wide(c); if (!draft.start(c, TOPICS, nt)) deal(c, c.pick('cats', TOPICS.map(t => t.name), nt)); },
+  wait(c) { return draft.on(c) ? draft.wait(c) : c.phase === 'pick' ? [c.g.chooser] : ['mode', 'type', 'mc'].includes(c.phase) ? [c.g.by] : null; },
   input(c, pid, v) {
     const g = c.g; if (c.phase !== 'buzz' || !v || g.out.includes(pid) || g.buzz[pid]) return;
     if (v.pass) { g.pass[pid] = 1; c.dirty = true; return; }
@@ -77,6 +83,7 @@ export default {
   },
   shift(g, ms) { if (g.open) g.open += ms; if (g.close) g.close += ms; },
   next(c, why) {
+    if (draft.on(c)) { const names = draft.next(c); if (names) deal(c, names); return; }
     const g = c.g, a = c.acts[g.by];
     if (c.phase === 'pick') {
       const left = cells(g), v = c.acts[g.chooser], at = left.find(x => v && x.c === v.c && x.r === v.r) || left[c.rnd(left.length)], t = g.grid[at.c];
@@ -98,11 +105,13 @@ export default {
     g.said = said; g.gain = g.val * (g.typed ? 2 : 1); c.add(g.by, g.gain); g.chooser = g.by; solve(c, g.by);
   },
   view(c) {
+    if (draft.on(c)) return draft.view(c);
     const g = c.g; if (c.phase === 'pick') return { pub: { chooser: g.chooser, board: g.grid.map(t => ({ name: t.name, icon: t.icon, open: t.qs.map(x => !!x) })) } };
     const pub = { q: g.x.q, topic: g.topic, val: g.val, by: g.by, out: g.out, open: g.open }; if (c.phase === 'solved') { pub.a = g.x.a; pub.said = g.said; } if (c.phase === 'said') pub.said = g.tries[g.tries.length - 1].said;
     return { pub, priv: c.phase === 'mc' ? { [g.by]: { opts: g.opts } } : {} }; // the choices are only ever sent to the player who buzzed
   },
   tv(c) {
+    if (draft.on(c)) return draft.tv(c);
     const g = c.g, ph = c.phase;
     if (ph === 'pick') {
       const nv = g.grid[0].qs.length; let h = '<h2 class="qpick">' + face(c, g.chooser) + ' picks a question</h2><div class="qb" style="--n:' + g.grid.length + '">' + g.grid.map((t, i) => '<div class="qh" style="--i:' + i + '"><i>' + t.icon + '</i>' + esc(t.name) + '</div>').join('');
@@ -118,6 +127,7 @@ export default {
     return head + '<div class="qbuzz"><i>🔔</i>' + who + '</div><p class="note">' + (ph === 'mode' ? 'Type it for ' + g.val * 2 + ', or pick from ' + ['', 'one', 'two', 'three', 'four'][g.opts.length] + ' for ' + g.val + '?' : ph === 'type' ? 'Typing the answer for ' + g.val * 2 + ' points…' : 'Choosing from ' + g.opts.length + ' answers for ' + g.val + ' points…') + '</p>' + tries;
   },
   phone(p) {
+    if (draft.on(p)) return draft.phone(p);
     const b = p.pub, qn = '<p class="q">' + esc(b.q) + '</p>';
     if (p.phase === 'pick') return b.chooser !== p.id ? wait('👀', esc(p.name(b.chooser)) + ' is choosing', 'Get your buzzer finger ready.') : p.acted !== undefined ? wait('✅', 'Good choice') :
       '<p class="q">Pick a question</p>' + b.board.map((t, c) => t.open.some(Boolean) ? '<div class="qrow"><span>' + t.icon + ' ' + esc(t.name) + '</span><div>' + t.open.map((o, r) => '<button data-c="' + c + '" data-r="' + r + '"' + (o ? '' : ' disabled') + '>' + (o ? VALUES[r] : '') + '</button>').join('') + '</div></div>' : '').join('');
@@ -135,6 +145,7 @@ export default {
     return qn + '<div class="stack">' + p.priv.opts.map((o, i) => '<button class="btn alt" data-v="' + i + '"><b>' + L[i] + '</b> ' + esc(o) + '</button>').join('') + '</div>';
   },
   bind(el, p) {
+    if (draft.on(p)) return draft.bind(el, p);
     el.querySelectorAll('[data-c]').forEach(b => { b.onclick = () => p.send({ c: +b.dataset.c, r: +b.dataset.r }); });
     el.querySelectorAll('[data-m]').forEach(b => { b.onclick = () => p.send(b.dataset.m); });
     el.querySelectorAll('[data-v]').forEach(b => { b.onclick = () => p.send(+b.dataset.v); });

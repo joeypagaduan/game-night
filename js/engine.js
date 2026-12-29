@@ -6,10 +6,12 @@ export const COLORS = ['#ff6b5e', '#2fd0b5', '#ffc93c', '#5aa9ff', '#ff8fd0', '#
 /** What participation trophies are for. */
 const LINES = ['For outstanding vibes', 'For bravery under pressure', 'For excellent snack management', 'For keeping it interesting', 'For most dramatic reactions', 'For believing until the end', 'For being a very good sport', 'For confidence, if not accuracy', 'For showing up with style', 'For making the winners work for it', 'Most likely to want a rematch', 'For services to laughter'];
 
+const code = x => { let h = 5381; for (const ch of typeof x === 'string' ? x : x.q) h = (h * 33 ^ ch.codePointAt(0)) >>> 0; return h.toString(36); };
+
 export class Engine {
   constructor(games, io, saved) {
     this.games = Object.fromEntries(games.map(g => [g.id, g])); this.list = games; this.io = io; this.rng = io.rng || Math.random;
-    this.S = saved || { players: {}, order: [], stars: {}, used: {}, custom: [], nye: true, game: null, g: null, phase: 'lobby', k: 1, dur: 0, endsAt: 0, acts: {}, seen: {}, miss: {}, frozen: 0, why: {}, away: {}, ask: null, host: null, note: null, hb: 0, mid: null, midDone: false, result: null, plays: 0 };
+    this.S = saved || { players: {}, order: [], stars: {}, used: io.used || {}, custom: [], nye: true, game: null, g: null, phase: 'lobby', k: 1, dur: 0, endsAt: 0, acts: {}, seen: {}, miss: {}, frozen: 0, why: {}, away: {}, ask: null, host: null, note: null, hb: 0, mid: null, midDone: false, result: null, plays: 0 };
     if (saved && saved.savedAt && !saved.frozen) this.shift(Math.max(0, io.now() - saved.savedAt)); // the TV was reloaded: carry on where it was
     this.lastPub = ''; this.lastPriv = {}; this.beats = {}; this.kicked = new Set();
     if (saved) this.unfreeze('menu');
@@ -30,13 +32,11 @@ export class Engine {
   name(id) { const p = this.S.players[id]; return p ? p.name : 'Someone'; }
   rnd(n) { return Math.floor(this.rng() * n); }
   shuffle(a) { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = this.rnd(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; }
-  /** n items not used yet tonight (by `key`), starting over once they run out. */
+  /** n items not used before (by `key`). Once those run out, ones from longest ago. The TV remembers across nights, so what's kept is short: a code for each item, oldest first. */
   pick(key, list, n) {
-    const id = x => typeof x === 'string' ? x : x.q;
-    let used = this.S.used[key] || [], free = list.filter(x => !used.includes(id(x)));
-    if (free.length < n) { used = []; free = list; }
-    const out = this.shuffle(free).slice(0, n);
-    this.S.used[key] = used.concat(out.map(id)); return out;
+    const used = this.S.used[key] || [], when = new Map(used.map((h, i) => [h, i])), age = x => when.get(code(x)), free = list.filter(x => age(x) === undefined), out = this.shuffle(free).slice(0, n), more = Math.min(n, list.length) - out.length;
+    if (more) { const old = list.filter(x => age(x) !== undefined).sort((a, b) => age(a) - age(b)); out.push(...this.shuffle(old.slice(0, Math.max(more, Math.ceil(old.length / 3)))).slice(0, more)); }
+    const now = out.map(code); this.S.used[key] = used.filter(h => !now.includes(h)).concat(now); return out;
   }
   add(pid, pts) { this.g.pts[pid] = (this.g.pts[pid] || 0) + pts; }
   go(phase, secs) { const S = this.S; S.phase = phase; S.k++; S.acts = {}; S.early = false; 

@@ -108,7 +108,10 @@ export async function start(app, fb, code) {
     if (room.tie && !room.tie.includes(id)) return set('tie' + room.k, wait('⚔️', 'Sudden death!', room.tie.map(i => esc(nm(i))).join(' and ') + ' are tied. Cheer them on!'));
     if (room.tie && p === 'intro') return set('intro' + room.k, wait('⚔️', 'Sudden death!', 'You’re tied for first. Tap at exactly zero to win the night.') + '<button class="btn" data-go>Start now</button>', () => { body.querySelector('[data-go]').onclick = () => cmd({ do: 'go' }); });
     if (room.ps && !room.ps.includes(id)) return set('late' + room.k, wait('🍿', 'You’re in soon', 'You’ll join at the next round or the next game.'));
-    if (p === 'intro') return set('intro' + room.k, wait(G.icon, esc(room.nye ? G.nyeName : G.name), 'How to play is on the TV.') + '<button class="btn" data-go>Skip the instructions</button>', () => { body.querySelector('[data-go]').onclick = () => cmd({ do: 'go' }); });
+    if (p === 'intro') {
+      const own = room.opts.cats === 'all', sw = G.drafts && boss(); // the host decides who chooses the categories
+      return set('intro' + room.k + sw + own, wait(G.icon, esc(room.nye ? G.nyeName : G.name), 'How to play is on the TV.') + (sw ? '<div class="catwho"><p>Who chooses the categories?</p><div><button data-w="all" aria-pressed="' + own + '">🗳️ Players</button><button data-w="game" aria-pressed="' + !own + '">🎲 Random</button></div></div>' : '') + '<button class="btn" data-go>Skip the instructions</button>', () => { body.querySelector('[data-go]').onclick = () => cmd({ do: 'go' }); body.querySelectorAll('[data-w]').forEach(b => { b.onclick = () => cmd({ do: 'opt', opt: 'cats', v: b.dataset.w }); }); });
+    }
     if (p === 'over') {
       const r = room.pub, i = r.rows.find(x => x.id === id), l = r.link.trim();
       return set('over' + room.k + l, wait(r.coop ? '🤝' : i && i.place === 1 ? '🏆' : '🎉', r.title ? esc(r.title) : i ? (i.place === 1 ? 'You won!' : 'You came ' + ['', '1st', '2nd', '3rd'][i.place] || i.place + 'th') : 'Game over', i ? '+' + i.stars + ' ★' + (r.coop ? '' : ' · ' + i.pts + ' points') : '') + (l ? '<a class="btn" target="_blank" href="' + esc(capsuleLink(l)) + '">Open the predictions link</a>' : '') + '<button class="btn alt mid" data-go>' + 'Continue' + '</button>', () => { body.querySelector('[data-go]').onclick = () => cmd({ do: 'go' }); });

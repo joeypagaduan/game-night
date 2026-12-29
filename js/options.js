@@ -6,6 +6,7 @@ export const OPTS = [
   { id: 'pace', l: 'Time to answer', v: [[1.5, 'Relaxed'], [1, 'Normal'], [0.7, 'Quick']] },
   { id: 'review', l: 'Review speed', v: [['normal', 'Normal'], ['fast', 'Fast']] },
   { id: 'pick', l: 'Who picks the game', v: [['all', 'Anyone'], ['host', 'Only the host']] },
+  { id: 'cats', l: 'Trivia categories', v: [['all', 'Players choose'], ['game', 'Random']] },
   { h: 'Look' },
   { id: 'theme', l: 'Colors', v: [['midnight', 'Midnight'], ['sunset', 'Sunset'], ['forest', 'Forest'], ['ocean', 'Ocean'], ['arcade', 'Arcade']] },
   { id: 'text', l: 'Text size', v: [['normal', 'Normal'], ['large', 'Large']] },

@@ -8,10 +8,10 @@ import { createNav } from './nav.js';
 import * as PLAN from './plan.js';
 import { OPTS } from './options.js';
 import * as FX from './fx.js';
-const KEY = 'gn_host2', OPT_KEY = 'gn_opts', qs = new URLSearchParams(location.search);
+const KEY = 'gn_host2', OPT_KEY = 'gn_opts', qs = new URLSearchParams(location.search), USED_KEY = qs.has('demo') ? 'gn_used_demo' : 'gn_used'; // USED_KEY: which questions this TV has asked, so they don't come back soon
 const logo = (t, d) => [...t].map((ch, i) => ch === ' ' ? ' ' : '<span style="--i:' + (i + (d || 0)) + '">' + ch + '</span>').join('');
 
-const opts = { len: 1, pace: 1, pick: 'all', review: 'normal', theme: 'midnight', text: 'normal', motion: 'full', music: 2, sfx: 2 };
+const opts = { len: 1, pace: 1, pick: 'all', cats: 'all', review: 'normal', theme: 'midnight', text: 'normal', motion: 'full', music: 2, sfx: 2 };
 try { const o = JSON.parse(localStorage.getItem(OPT_KEY)) || {}; OPTS.forEach(d => { if (d.id in opts && d.v.some(v => v[0] === o[d.id])) opts[d.id] = o[d.id]; }); } catch (e) {}
 function applyLook() {
   document.body.dataset.theme = opts.theme; document.body.classList.toggle('calm', opts.motion === 'calm'); document.body.classList.toggle('large', opts.text === 'large');
@@ -75,11 +75,12 @@ async function session(app, fb, again) {
   const url = joinLink(code), qr = qrSvg(url); let mounted = false, bad = 0, closed = false, page = null, confirm = null, who = null;
   const fail = e => { console.error(e); if (Date.now() - bad > 8000) { bad = Date.now(); toast('Trouble reaching the internet: ' + (e.code || e.message)); } };
   const WORDS = { away: ['💤', 'dropped out'], back: ['👋', 'is back'], left: ['🚪', 'left the game'], removed: ['✂️', 'was removed'] };
+  let used = null, usedWas = ''; try { used = JSON.parse(localStorage.getItem(USED_KEY)); } catch (e) {}
   const io = {
-    now, midnight, opts, speed: +qs.get('fast') || 1,
+    used, now, midnight, opts, speed: +qs.get('fast') || 1,
     room: v => { if (!closed) fb.setRoom(code, v).catch(fail); }, priv: (id, v) => fb.setPriv(code, id, v).catch(fail), kick: id => fb.removePlayer(code, id).catch(fail),
     capsule: (v, cb) => fb.saveCapsule(v).then(cb).catch(fail),
-    save: S => { if (closed) return; try { localStorage.setItem(KEY, JSON.stringify({ code, S, me: fb.uid(), t: Date.now() })); } catch (e) { console.warn(e); } },
+    save: S => { if (closed) return; try { localStorage.setItem(KEY, JSON.stringify({ code, S, me: fb.uid(), t: Date.now() })); const u = JSON.stringify(S.used); if (u !== usedWas) { localStorage.setItem(USED_KEY, u); usedWas = u; } } catch (e) { console.warn(e); } },
     event: (type, p) => { // someone dropped out or came back: say so on the TV, whatever's on
       const el = document.createElement('div'); el.className = 'item ' + type; el.innerHTML = '<i>' + WORDS[type][0] + '</i><span class="face" style="--c:' + p.color + '"><i>' + esc(p.emoji) + '</i>' + esc(p.name) + '</span> ' + WORDS[type][1]; news.append(el); setTimeout(() => el.remove(), 6500); while (news.children.length > 4) news.firstChild.remove();
       FX.sound(type === 'back' ? 'join' : 'drop');
@@ -179,6 +180,7 @@ async function session(app, fb, again) {
       if (id === 'pl:off') return sure('Switch to free play?', 'The line-up goes away and anyone can pick any game. Stars are kept.', 'Free play', () => { close(); tv({ do: 'unplan' }); });
       return PLAN.slide(menuEl, () => { nav.focus('menu-plan', PLAN.act(ed, id, played().length)); eng.dirty = true; eng.flush(); });
     }
+    if (id === 'cats') return adjust('o-cats', 1);
     if (a === 'r-') { io.setOpt('review', b); eng.dirty = true; eng.flush(); }
     else if (a === 'g-') tv({ do: 'start', game: b });
     else if (id === 'options') open('options'); else if (id === 'menu') open('main');
@@ -247,7 +249,7 @@ async function session(app, fb, again) {
     else if (S.phase === 'crown') h = AWARDS.stage(S.cer, id => face(eng, id), S.final) + '<div class="acts">' + btn('go', S.cer.n < S.cer.rows.length ? 'Skip to the end' : 'Back to the games', '', 'data-first') + '</div>';
     else if (S.phase === 'stand') h = board();
     else if (S.phase === 'intro' && S.tie) h = '<div class="intro"><div class="ic">⚔️</div><h1>Sudden death!</h1><ol><li>' + S.tie.map(id => face(eng, id)).join(' ') + '</li><li>All level on ' + (S.stars[S.tie[0]] || 0) + ' ★. One last Countdown decides the night.</li></ol></div><div class="acts">' + btn('go', 'Start now', '', 'data-first') + '</div>';
-    else if (S.phase === 'intro') { const how = S.g.ps.length === 2 && G.how2 ? G.how2 : G.how; h = '<div class="intro"><div class="ic">' + G.icon + '</div><h1>' + esc(title(G)) + '</h1><ol>' + how.map(x => '<li>' + esc(x) + '</li>').join('') + '</ol></div><div class="acts">' + btn('go', 'Start now', '', 'data-first') + '</div>'; }
+    else if (S.phase === 'intro') { const own = G.drafts && opts.cats === 'all', how = (own ? ['First, everyone adds a category to the pool, in the order you joined.'] : []).concat(S.g.ps.length === 2 && G.how2 ? G.how2 : G.how); h = '<div class="intro"><div class="ic">' + G.icon + '</div><h1>' + esc(title(G)) + '</h1><ol>' + how.map(x => '<li>' + esc(x) + '</li>').join('') + '</ol></div><div class="acts">' + btn('go', 'Start now', '', 'data-first') + (G.drafts ? btn('cats', '🗳️ Categories: ' + (own ? 'players choose' : 'random')) : '') + '</div>'; }
     else if (S.phase === 'over') h = results();
     else if (S.phase === 'board') h = board();
     else h = G.tv(eng);

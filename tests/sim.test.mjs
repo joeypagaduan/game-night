@@ -11,6 +11,7 @@ import { code, wires, symbols } from '../js/games/heist.js';
 const rngOf = s => () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 function bot(p, rng, eng) { // what a phone would send
   const pick = a => a[Math.floor(rng() * a.length)], b = p.pub, v = p.priv, ph = p.phase;
+  if (ph === 'draft') return b.by === p.id ? pick(['?', ...b.list.map(x => x.name)]) : undefined;
   switch (p.game) {
     case 'countdown': return ph === 'run' && p.now > b.t0 + b.dark * 1000 + 500 + rng() * 9000 ? { t: p.now } : undefined;
     case 'know': return ph === 'write' ? 'Thing ' + Math.floor(rng() * 9) : ph === 'pick' ? Math.floor(rng() * 4) : ph === 'vote' && b.hot !== p.id && !(v && v.knew) ? pick(b.opts.map((_, i) => i).filter(i => !v || v.own !== i)) : undefined;
@@ -51,7 +52,10 @@ for (const g of GAMES) for (const n of [2, 3, 4, 5, 8, 12]) test(g.id + ' with '
 for (const g of GAMES) { test(g.id + ' survives TV reloads', () => play(g.id, 5, 7, { restart: true })); test(g.id + ' carries on when someone leaves their phone', () => play(g.id, 4, 11, { away: 1 })); test(g.id + ' pauses for midnight', () => { const r = play(g.id, 3, 5, { midnight: 60000 }); assert.ok(r.eng.S.midDone); }); }
 test('every safe has exactly one code, and few enough clues', () => { for (let s = 0; s < 150; s++) { const c = new Engine(GAMES, { now: () => 0, rng: rngOf(s) }), x = code(c, 3); assert.equal(x.left, 1); assert.ok(x.clues.length <= 9, String(x.clues.length)); } });
 test('wires and symbols are solvable', () => { for (let s = 0; s < 200; s++) { const c = new Engine(GAMES, { now: () => 0, rng: rngOf(s) }); assert.ok(wires(c).ans in [0, 1, 2, 3, 4]); const y = symbols(c, 5); assert.equal(y.cols.filter(k => y.four.every(f => k.includes(f))).length, 1); } });
-test('trivia is well formed', () => CATS.forEach(k => { assert.ok(k.qs.length >= 6); k.qs.forEach(q => { assert.equal(new Set(q.o).size, 4, q.q); }); }));
+test('trivia is well formed, with plenty to choose from and no question twice', () => {
+  const seen = new Set(); assert.ok(CATS.length >= 50); assert.equal(new Set(CATS.map(k => k.name)).size, CATS.length);
+  CATS.forEach(k => { assert.ok(k.icon && k.qs.length >= 16, k.name); k.qs.forEach(q => { assert.ok(q.o.length === 4 && q.o.every(Boolean) && new Set(q.o).size === 4, q.q); const s = q.q.toLowerCase().replace(/[^a-z0-9]/g, ''); assert.ok(!seen.has(s), 'twice: ' + q.q); seen.add(s); }); });
+});
 
 for (const g of GAMES) {
   for (const len of [0, 2]) for (const nye of [true, false]) test(g.id + ' length ' + len + (nye ? '' : ' without New Year'), () => { for (const n of [2, 3, 5]) play(g.id, n, n + len, { opts: { len, pace: len ? 1.5 : 0.7 }, any: !nye }); });
@@ -82,9 +86,9 @@ test('changing the speed halfway through a review takes effect at once', () => {
   const full = e.S.dur; t += 1000; say({ do: 'opt', opt: 'review', v: 'fast' }); assert.ok(e.S.dur < full); assert.equal(e.S.endsAt, t - 1000 + e.S.dur); say({ do: 'opt', opt: 'review', v: 'normal' }); assert.equal(e.S.dur, full); say({ do: 'skip' }); assert.equal(e.S.phase, 'board'); say({ do: 'skip' }); assert.equal(e.S.phase, 'ask');
 });
 
-test('Buzz In! questions are well formed, and no wrong choice counts as right', () => TOPICS.forEach(t => { assert.equal(t.qs.length, 12, t.name); t.qs.forEach(x => { assert.equal(new Set([x.a, ...x.w]).size, 4, x.q); assert.equal(x.w.length, 3); [x.a, x.a.toUpperCase(), 'what is ' + x.a + '?', ...x.alt].forEach(a => assert.ok(right(a, x), x.q + ' ' + a)); x.w.forEach(w => assert.ok(!right(w, x), x.q + ' ' + w)); assert.ok(!right('', x) && !right('no idea', x) && !right('?', x)); }); }));
+test('Buzz In! questions are well formed, and no wrong choice counts as right', () => TOPICS.forEach(t => { assert.equal(t.levels.length, 4, t.name); assert.ok(t.levels.every(l => l.length >= 6), t.name); t.levels.flat().forEach(x => { assert.equal(new Set([x.a, ...x.w]).size, 4, x.q); assert.equal(x.w.length, 3); [x.a, x.a.toUpperCase(), 'what is ' + x.a + '?', ...x.alt].forEach(a => assert.ok(right(a, x), x.q + ' ' + a)); x.w.forEach(w => assert.ok(!right(w, x), x.q + ' ' + w)); assert.ok(!right('', x) && !right('no idea', x) && !right('?', x)); }); }));
 test('typed answers are judged kindly', () => {
-  const by = a => TOPICS.flatMap(t => t.qs).find(x => x.a === a), yes = (a, ...ts) => ts.forEach(t => assert.ok(right(t, by(a)), a + ' <- ' + t)), no = (a, ...ts) => ts.forEach(t => assert.ok(!right(t, by(a)), a + ' <- ' + t));
+  const by = a => TOPICS.flatMap(t => t.levels.flat()).find(x => x.a === a), yes = (a, ...ts) => ts.forEach(t => assert.ok(right(t, by(a)), a + ' <- ' + t)), no = (a, ...ts) => ts.forEach(t => assert.ok(!right(t, by(a)), a + ' <- ' + t));
   yes('Italy', 'ITALY', ' italy ', 'itlay', 'Itally', 'its italy'); yes('Freddie Mercury', 'freddy mercury', 'FREDDIE MERCURRY', 'mercury'); yes('8', '8', 'eight', 'Eight legs', '8 planets', 'it is eight'); yes('206', 'two hundred and six', '206 bones'); yes('1945', 'nineteen forty five', '1945'); yes('200', '$200', 'two hundred', '200 dollars'); yes('32', '32°', 'thirty-two', 'thirty two degrees'); yes('Milky Way', 'the milky way', 'milkyway', 'Milky Way Galaxy'); yes('The Beatles', 'beatles', 'the beetles'); yes('Chickpeas', 'chick peas', 'chickpea', 'garbanzo beans'); yes('Pompeii', 'pompei'); yes('The Sun', 'sun'); yes('King John', 'john');
   no('Italy', 'spain', 'france', 'italy or spain'); no('8', '9', 'eighty', '18', '8 or 9'); no('1945', '1944', '1954'); no('Mars', 'mark', 'venus'); no('Lion', 'tiger'); no('Red', 'blue', 'bed');
   assert.equal(number('sixty four'), 64); assert.equal(number('one hundred'), 100); assert.equal(number('nineteen twelve'), 1912); assert.equal(number('cat'), null);
@@ -153,4 +157,29 @@ test('a tap that arrives twice only counts once, and every update is newer than 
 });
 test('no two sounds share a name', async () => {
   const { readFileSync } = await import('node:fs'), src = readFileSync(new URL('../js/fx.js', import.meta.url), 'utf8'), body = src.slice(src.indexOf('export const SOUNDS = {'), src.indexOf('\n};', src.indexOf('export const SOUNDS = {'))), names = [...body.matchAll(/^  (\w+): \(/gm)].map(m => m[1]); assert.ok(names.length > 15); assert.equal(new Set(names).size, names.length);
+});
+
+test('players choose the categories: in joining order, everyone at least once, and the questions still add up', () => {
+  for (const game of ['quiz', 'trivia']) for (const len of [0, 1, 2]) for (const n of [2, 3, 5, 7]) {
+    let t = 1e12, room; const docs = Array.from({ length: n }, (_, i) => ({ id: 'p' + i, name: 'P' + i })), e = new Engine(GAMES, { now: () => t, rng: rngOf(n + len), opts: { cats: 'all', len }, room: r => { room = JSON.parse(JSON.stringify(r)); }, priv() {} }), S = e.S; e.onPlayers(docs); e.cmd({ do: 'start', game }, 'tv'); e.advance('skip'); e.flush();
+    const turns = [], names = []; while (S.phase === 'draft') { const by = room.pub.by, free = room.pub.list.filter(x => !room.pub.got.some(y => y.name === x.name)); assert.equal(free.length, room.pub.list.length - turns.length); turns.push(by); const x = free[turns.length * 5]; names.push(x.name); docs.find(d => d.id === by).act = { k: S.k, v: x.name }; e.onPlayers(docs); t += 800; e.tick(); }
+    const need = game === 'quiz' ? [3, 4, 6][len] : S.g.rounds; assert.equal(turns.length, Math.max(n, need)); assert.deepEqual(turns, turns.map((_, i) => 'p' + i % n)); assert.equal(S.phase, 'drafted'); assert.deepEqual(room.pub.got.map(x => x.name), names); e.advance('time');
+    if (game === 'quiz') { const g = S.g.grid; assert.equal(g.length, Math.min(6, turns.length)); assert.ok(g.every(c => names.includes(c.name) && c.qs.some(Boolean))); for (let r = 0; r < 4; r++) assert.equal(g.filter(c => c.qs[r]).length, need, 'as many questions as ever'); }
+    else { const played = []; for (let i = 0; S.phase !== 'over'; i++) { assert.ok(i < 200); if (S.phase === 'cat') assert.ok(S.g.cats.length > 1 && S.g.cats.every(i => names.includes(CATS[i].name))); if (S.phase === 'ask' && S.g.i === 0) played.push(CATS[S.g.cat].name); e.advance('time'); } assert.equal(new Set(played).size, need); assert.ok(played.every(x => names.includes(x))); }
+  }
+});
+test('choosing categories copes with silence, nonsense, repeats and people leaving; full games run with it on', () => {
+  let t = 1e12; const docs = ['a', 'b', 'c'].map(id => ({ id, name: id })), e = new Engine(GAMES, { now: () => t, rng: rngOf(8), opts: { cats: 'all' }, room() {}, priv() {} }), S = e.S, send = (id, v) => { docs.find(d => d.id === id).act = { k: S.k, v }; e.onPlayers(docs); t += 800; e.tick(); }; e.onPlayers(docs); e.cmd({ do: 'start', game: 'quiz' }, 'tv'); e.advance('skip'); const G = S.g.dr;
+  send('b', 'Space'); assert.equal(G.got.length, 0, 'not their turn'); send('a', 'Space'); assert.equal(G.got[0].name, 'Space'); send('b', 'Space'); assert.equal(G.got.length, 2); assert.notEqual(G.got[1].name, 'Space'); assert.equal(G.by, 'c');
+  docs.splice(2, 1); e.onPlayers(docs); t += 800; e.tick(); assert.equal(G.got.length, 2, 'someone who left picks nothing'); assert.equal(G.by, 'a'); t += 30000; e.tick(); assert.equal(G.got.length, 3, 'no answer: a random one'); assert.equal(G.by, 'b'); send('b', 'nonsense'); assert.equal(S.phase, 'drafted'); assert.equal(new Set(G.got.map(x => x.name)).size, 4); t += 5000; e.tick(); assert.equal(S.phase, 'pick');
+  e.S.nye = false; e.cmd({ do: 'end' }, 'tv'); e.cmd({ do: 'start', game: 'trivia' }, 'tv'); e.advance('skip'); assert.ok(!S.g.dr.list.some(x => /2026|Midnight/.test(x.name)), 'no New Year topics in anytime mode');
+  for (const id of ['quiz', 'trivia']) for (const n of [2, 5, 12]) for (const o of [{}, { restart: true }, { away: 1 }, { drop: true }, { any: true }]) if (!(n === 2 && o.away)) play(id, n, n * 7, { ...o, opts: { cats: 'all', len: 1 } });
+});
+test('questions don’t come back until the rest have been asked, across both trivia games and across nights', () => {
+  let used = {}; const seen = new Map(), asked = []; let last = 0;
+  for (let night = 0; night < 12; night++) { // a new room each night, on the same TV
+    const e = new Engine(GAMES, { now: () => 0, rng: rngOf(night), used: JSON.parse(JSON.stringify(used)), room() {}, priv() {} }); e.S.nye = false;
+    const names = e.pick('cats', TOPICS.map(t => t.name), 4); names.forEach(n => { const T = TOPICS.find(t => t.name === n); T.levels.forEach(l => { const q = e.pick('qa', l, 1)[0].q; assert.ok(!seen.has(q), q); seen.set(q, night); asked.push(q); }); e.pick('qa', CATS.find(c => c.name === n).qs, 3).forEach(x => { assert.ok(!seen.has(x.q), x.q); seen.set(x.q, night); }); }); used = e.S.used;
+  }
+  assert.ok(new Set(seen.keys()).size === 12 * 4 * 7); const e = new Engine(GAMES, { now: () => 0, rng: rngOf(1), room() {}, priv() {} }), L = Array.from({ length: 10 }, (_, i) => 'q' + i), first = [...e.pick('x', L, 5), ...e.pick('x', L, 5)]; assert.equal(new Set(first).size, 10); const again = e.pick('x', L, 2); assert.ok(again.every(x => first.slice(0, 5).includes(x)), 'then the ones from longest ago'); assert.equal(e.S.used.x.length, 10); assert.equal(e.pick('x', L, 99).length, 10); assert.ok(JSON.stringify(used).length < 12000);
 });
