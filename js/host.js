@@ -190,7 +190,7 @@ async function session(app, fb, again) {
   let pts = {};
   function countUp() {
     main.querySelectorAll('[data-p]').forEach(el => {
-      const to = +el.textContent, id = el.dataset.p, from = el.dataset.from ? +el.dataset.from : Math.min(pts[id] || 0, to); pts[id] = to; if (from === to) return;
+      const to = +el.textContent, id = el.dataset.p, from = el.dataset.from ? +el.dataset.from : pts[id] || 0; pts[id] = to; if (from === to) return;
       const wait = S.phase === 'reveal' || S.phase === 'answer' || S.phase === 'solved' ? 1300 : S.phase === 'board' ? 700 : 500, t0 = performance.now() + wait; el.textContent = from;
       const go = t => { if (!el.isConnected) return; const x = Math.max(0, Math.min(1, (t - t0) / 700)); el.textContent = Math.round(from + (to - from) * (1 - (1 - x) ** 3)); if (x < 1) requestAnimationFrame(go); else el.animate([{ transform: 'scale(1.5)' }, { transform: 'none' }], 260); };
       requestAnimationFrame(go);

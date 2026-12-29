@@ -3,7 +3,7 @@ import { esc, norm, lev } from '../util.js';
 import { face, scoreRow, big, wait } from '../ui.js';
 import { TOPICS } from '../content/quiz.js';
 export const VALUES = [100, 200, 300, 400];
-const L = 'ABCD', NET = 450; // after the first buzz arrives, how long to wait for one pressed earlier on a slower connection
+const L = 'ABCD', LOCK = 250, NET = 450; // after the first buzz arrives, how long to wait for one pressed earlier on a slower connection
 
 /* ----- judging what people type: capitals, accents, small typos, "what is…" and spelled-out numbers are all fine ----- */
 const ONES = 'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split(' '), TENS = 'twenty thirty forty fifty sixty seventy eighty ninety'.split(' ');
@@ -54,8 +54,8 @@ function wrong(c, said) {
 }
 export default {
   id: 'quiz', name: 'Buzz In!', nyeName: 'Buzz In!', icon: '🔔', blurb: 'Pick a topic, race to the buzzer', mins: 10,
-  how: ['Choose a question from the board. Harder ones are worth more.', 'Buzz in first, then type the answer for double points or pick from four choices.', 'Get it right and you choose next. Get it wrong and you lose the points, and the others can buzz in.'],
-  reviews: ['solved'], boards: ['solved'], last: c => !cells(c.g).length,
+  how: ['Choose a question from the board. Harder ones are worth more.', 'Buzz in first, then type the answer for double points or pick from four choices.', 'Right: you choose next. Wrong: you lose the points and others can buzz. Tap too early and your buzzer locks!'],
+  reviews: ['solved'],
   start(c) {
     const g = c.g, [nt, nv] = [[3, 4], [4, 4], [6, 4]][c.opt('len', 1)];
     g.grid = c.pick('quiztopic', TOPICS.map(t => t.name), nt).map(name => { const t = TOPICS.find(x => x.name === name); return { name, icon: t.icon, qs: VALUES.slice(0, nv).map((v, r) => c.pick('quiz' + name + r, t.qs.slice(r * 3, r * 3 + 3), 1)[0]) }; });
@@ -120,7 +120,7 @@ export default {
     if (p.phase === 'buzz') {
       if (b.out.includes(p.id)) return wait('😬', '−' + b.val + ' points', 'The others can buzz in now.');
       if (p.acted !== undefined) return p.acted.pass ? wait('🤷', 'Passed', 'Let’s see who knows it.') : wait('🔔', 'Buzzed!', 'Checking who was first…');
-      return qn + '<div class="bzwrap"><button class="bz" disabled>Wait…</button></div><button class="btn ghost" data-pass>I don’t know this one</button>';
+      return '<div class="bzs">' + qn + '<div class="bzwrap"><button class="bz">Wait…</button></div><button class="btn ghost" data-pass>I don’t know this one</button></div>';
     }
     if (b.by !== p.id) return wait('🔔', esc(p.name(b.by)) + ' buzzed in', b.out.includes(p.id) ? '' : 'If they get it wrong, you can buzz in.');
     if (p.acted !== undefined) return wait('🔒', 'Locked in', p.phase === 'mode' ? '' : esc(p.phase === 'mc' ? p.priv.opts[p.acted] : p.acted));
@@ -135,7 +135,15 @@ export default {
     const pass = el.querySelector('[data-pass]'); if (pass) pass.onclick = () => p.send({ pass: 1 });
     const f = el.querySelector('form'); if (f) { const go = () => f.t.value.trim() && p.send(f.t.value.trim()); f.onsubmit = e => { e.preventDefault(); go(); }; p.auto(go); f.t.focus(); }
     const z = el.querySelector('.bz'); if (!z) return;
-    const run = () => { if (!z.isConnected || !p.pub) return; const on = p.now() >= p.pub.open; if (on === z.disabled) { z.disabled = !on; z.textContent = on ? 'BUZZ!' : 'Wait…'; } requestAnimationFrame(run); }; run();
-    z.onpointerdown = z.onclick = e => { e.preventDefault(); if (z.disabled || z.dataset.hit) return; z.dataset.hit = 1; if (navigator.vibrate) navigator.vibrate(60); p.send({ t: Math.round(p.now()) }); };
+    // Tapping early locks the buzzer, and each tap while it's locked starts the lock again, so hammering it never pays.
+    let lock = 0, hit = false; const isOpen = () => p.now() >= p.pub.open;
+    const run = () => { if (!z.isConnected || !p.pub) return; const locked = performance.now() < lock, on = isOpen() && !locked, t = on ? 'BUZZ!' : locked ? 'Too soon!' : 'Wait…'; z.classList.toggle('on', on); z.classList.toggle('early', locked); if (z.textContent !== t) z.textContent = t; requestAnimationFrame(run); }; run();
+    const tap = onButton => {
+      if (hit) return; const t = performance.now();
+      if (!isOpen() || t < lock) { lock = t + LOCK; if (navigator.vibrate) navigator.vibrate(20); return; }
+      if (!onButton) return; hit = true; if (navigator.vibrate) navigator.vibrate(60); p.send({ t: Math.round(p.now()) });
+    };
+    el.querySelector('.bzwrap').onpointerdown = e => { e.preventDefault(); tap(z.contains(e.target)); };
+    z.onclick = e => { if (!e.detail) tap(true); }; // a keyboard or screen reader
   }
 };

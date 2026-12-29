@@ -74,7 +74,7 @@ test('the first to join is the host and has the controls; others have to ask; on
 
 test('a leaderboard follows every review but the last, and fast reviews are quicker', () => {
   for (const id of ['know', 'trivia', 'countdown']) { const a = play(id, 5, 3), b = play(id, 5, 3, { opts: { review: 'fast' } }); assert.ok(a.phases.has('board'), id); assert.ok(b.mins < a.mins, id + ' ' + a.mins + ' ' + b.mins); }
-  assert.ok(!play('heist', 4, 3).phases.has('board')); 
+  for (const id of ['heist', 'quiz']) assert.ok(!play(id, 4, 3).phases.has('board'), id);
 });
 test('changing the speed halfway through a review takes effect at once', () => {
   let t = 1e12; const opts = { review: 'normal' }, e = new Engine(GAMES, { opts, now: () => t, room() {}, priv() {}, setOpt: (k, v) => { opts[k] = v; } }), docs = [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }]; e.onPlayers(docs); let n = 0;
@@ -98,7 +98,7 @@ test('Buzz In! rules: first to press wins, wrong costs points and reopens, right
   assert.equal(S.phase, 'buzz'); assert.equal(S.g.pts.c, -v); assert.ok(!S.g.opts.includes(said)); live(); send('c', { t }); run(700); assert.equal(S.phase, 'buzz', 'someone who was wrong can’t buzz again');
   send('b', { t }); run(500); assert.equal(S.g.by, 'b'); send('b', 'type'); run(800); send('b', S.g.x.a.toUpperCase()); run(800); assert.equal(S.phase, 'solved'); assert.equal(S.g.pts.b, v * 2); assert.equal(S.g.chooser, 'b');
   run(11000); assert.equal(S.phase, 'pick'); choose(); const w = S.g.val; for (const id of ['a', 'b', 'c']) { live(); send(id, { t }); run(500); assert.equal(S.g.by, id); send(id, 'type'); run(800); send(id, 'nope'); run(800); } assert.equal(S.phase, 'solved'); assert.equal(S.g.pts.a, -w); assert.equal(S.g.pts.b, v * 2 - w); assert.equal(S.g.chooser, 'b', 'nobody got it: the same player chooses');
-  run(11000); choose(); live(); ['a', 'b', 'c'].forEach(id => send(id, { pass: 1 })); run(100); assert.equal(S.phase, 'solved'); assert.equal(S.g.chooser, 'b'); run(11000); choose(); live(); run(15000); assert.ok(['solved', 'board'].includes(S.phase)); assert.equal(S.g.pts.a, -w, 'not buzzing costs nothing');
+  run(11000); choose(); live(); ['a', 'b', 'c'].forEach(id => send(id, { pass: 1 })); run(100); assert.equal(S.phase, 'solved'); assert.equal(S.g.chooser, 'b'); run(11000); choose(); live(); run(12000); assert.equal(S.phase, 'solved'); assert.equal(S.g.pts.a, -w, 'not buzzing costs nothing');
   while (S.phase !== 'pick') run(50); choose(); const o = S.g.open - t; e.freeze('pause'); t += 60000; e.unfreeze('pause'); assert.equal(S.g.open - t, o, 'a pause doesn’t eat the reading time');
   live(); send('a', { t }); run(500); docs.splice(0, 1); e.onPlayers(docs); run(1500); assert.equal(S.phase, 'buzz', 'if the player who buzzed leaves, the others can go');
 });
