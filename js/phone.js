@@ -2,19 +2,22 @@
 import { GAMES } from './games/index.js';
 import { esc, toast, keepAwake, capsuleLink } from './util.js';
 import { wait } from './ui.js';
+import { OPTS } from './options.js';
 const FACES = ['🦊', '🐼', '🐸', '🦄', '🐙', '🦖', '🐝', '🦩', '🐧', '🦁', '🐨', '🐳', '🍕', '🌮', '🍩', '🥑', '🎸', '🚀', '👑', '👻', '🤖', '🧙', '🕺', '💃'];
 const store = (k, v) => { try { if (v === undefined) return JSON.parse(localStorage.getItem(k)); localStorage.setItem(k, JSON.stringify(v)); } catch (e) { return null; } };
 
 export async function start(app, fb, code) {
-  const id = fb.uid(), subs = []; let room = null, priv = null, me = await fb.getMe(code).catch(() => null), key = '', lastKind = '', auto = null, autoK = 0, menu = false, off = 0, face = '', joining = false, gone = false, left = false, heard = Date.now(), noteId = null, note = null, noteT = 0;
+  const id = fb.uid(), subs = []; let room = null, priv = null, me = await fb.getMe(code).catch(() => null), key = '', lastKind = '', auto = null, autoK = 0, menu = false, off = 0, face = '', joining = false, gone = false, left = false, heard = Date.now(), noteId = null, note = null, noteT = 0, sure = null, wasHost = false; // menu: false, or the page that's open
   const now = () => Date.now() + off, games = Object.fromEntries(GAMES.map(g => [g.id, g]));
   app.innerHTML = '<main class="phone"><header><span class="me"></span><span class="timer"></span><button class="dots" aria-label="Menu">⋯</button></header><div class="body"></div><div class="veil"></div></main>';
   app.firstChild.addEventListener('submit', e => e.preventDefault()); // a form must never reload the page mid-game
   const body = app.querySelector('.body'), veil = app.querySelector('.veil'), timer = app.querySelector('.timer'), meEl = app.querySelector('.me'), dots = app.querySelector('.dots');
   const err = e => { console.error(e); toast(e.code === 'permission-denied' ? 'The TV’s database rules need publishing.' : 'Couldn’t send. Check your connection.'); };
-  const cmd = m => { menu = false; fb.setMe(code, { cmd: { ...m, k: room.k, id: Math.random().toString(36).slice(2) } }).catch(err); paint(); };
+  const cmd = (m, keep) => { if (!keep) menu = false; fb.setMe(code, { cmd: { ...m, k: room.k, id: Math.random().toString(36).slice(2) } }).catch(err); paint(); };
   const send = v => { me = { ...me, act: { k: room.k, v } }; fb.setMe(code, { act: me.act }).catch(err); if (navigator.vibrate) navigator.vibrate(15); paint(); };
   const mine = () => room.players.find(p => p.id === id), nm = i => (room.players.find(p => p.id === i) || { name: 'Someone' }).name;
+
+  const boss = () => room.host === id;
 
   function ctx() {
     const G = games[room.game], ready = !room.need.includes(id) || (priv && priv.k === room.k);
@@ -38,25 +41,28 @@ export async function start(app, fb, code) {
     });
   }
   function lobby() {
-    const two = room.players.length < 2, host = room.pick === 'host';
-    set('lobby' + two + host + room.nye + JSON.stringify(room.players), '<h2>' + (host ? 'The host picks the games' : 'Pick a game') + '</h2>' + (two ? '<p class="hint">You need at least two players.</p>' : '') + '<div class="games">' + GAMES.map(g => '<button data-g="' + g.id + '"' + (two || host ? ' disabled' : '') + '><i>' + g.icon + '</i><span><b>' + esc(room.nye ? g.nyeName : g.name) + '</b><small>' + esc(g.blurb) + ' · ' + g.mins + '&nbsp;min</small></span></button>').join('') + '</div>' +
-      (room.players.some(p => p.stars) ? '<button class="btn alt" data-crown>👑 Crown tonight’s champion</button>' : '') +
+    const two = room.players.length < 2, host = room.pick === 'host' && !boss();
+    set('lobby' + two + host + boss() + room.nye + JSON.stringify(room.players), '<h2>' + (host ? esc(nm(room.host)) + ' picks the games' : 'Pick a game') + '</h2>' + (two ? '<p class="hint">You need at least two players.</p>' : '') + '<div class="games">' + GAMES.map(g => '<button data-g="' + g.id + '"' + (two || host ? ' disabled' : '') + '><i>' + g.icon + '</i><span><b>' + esc(room.nye ? g.nyeName : g.name) + '</b><small>' + esc(g.blurb) + ' · ' + g.mins + '&nbsp;min</small></span></button>').join('') + '</div>' +
+      (boss() ? '<button class="btn alt" data-ctl>👑 Host controls</button>' : '') + (room.players.some(p => p.stars) ? '<button class="btn alt" data-crown>👑 Crown tonight’s champion</button>' : '') +
       '<details><summary>Add your own question</summary><form><p class="hint">For Who Knows Who? Write {n} where the person’s name goes, like “What did {n} break last year?”</p><input name="t" maxlength="120" autocomplete="off" placeholder="What did {n} …?" aria-label="Your question"><button class="btn alt">Add it</button></form></details>', () => {
       body.querySelectorAll('[data-g]').forEach(b => { b.onclick = () => cmd({ do: 'start', game: b.dataset.g }); });
+      const hc = body.querySelector('[data-ctl]'); if (hc) hc.onclick = () => { menu = 'menu'; veils(); };
       const c = body.querySelector('[data-crown]'); if (c) c.onclick = () => cmd({ do: 'crown' });
       const f = body.querySelector('form'); f.onsubmit = e => { e.preventDefault(); const t = f.t.value.trim(); if (!t) return; cmd({ do: 'custom', text: t }); f.t.value = ''; toast('Added. It’ll come up in the next game.'); };
     });
   }
   function paint() {
     const m = room && room.players && !room.closed && mine(); dots.style.display = m && !left && !room.closed ? '' : 'none';
-    meEl.textContent = m && !left && !room.closed ? m.emoji + ' ' + m.name + (m.stars ? '  ★ ' + m.stars : '') : ''; if (m) app.querySelector('.phone').style.setProperty('--c', m.color);
+    meEl.textContent = m && !left && !room.closed ? (boss() ? '👑 ' : '') + m.emoji + ' ' + m.name + (m.stars ? '  ★ ' + m.stars : '') : ''; if (m) app.querySelector('.phone').style.setProperty('--c', m.color);
     if (gone) return set('gone', wait('🤔', 'No room called ' + esc(code), 'Check the code on the TV.') + '<a class="btn" href="#">Try another code</a>');
     if (room && room.theme) document.body.dataset.theme = room.theme;
     if (room && room.closed) { veils(); const w = (room.players || []).slice().sort((a, b) => b.stars - a.stars), me2 = w.find(p => p.id === id); return set('closed', wait('👋', 'The host ended the night', 'Thanks for playing!' + (me2 ? ' You finished with ' + me2.stars + ' ★.' : '')) + '<a class="btn" href="#">Join another room</a>'); }
     if (left && room && room.players) { veils(); return set('left', wait('🚪', 'You left the game', 'The others can keep playing.') + '<button class="btn" data-re>Join again</button>', () => { body.querySelector('[data-re]').onclick = () => { left = false; key = ''; paint(); }; }); }
     if (!room || !room.players) return set('load', wait('📺', 'Connecting to the TV…'));
     if (!m) return joining ? set('joining', wait('👋', 'Joining…', 'Make sure the TV is on.')) : join();
-    joining = false; const p = room.phase; veils();
+    joining = false;
+    if (boss() !== wasHost) { wasHost = boss(); menu = false; const f = 'gn_host_' + code; if (wasHost && !sessionStorage.getItem(f)) { sessionStorage.setItem(f, 1); note = { icon: '👑', text: 'You’re the host!', sub: 'Tap ⋯ any time to pause, skip, end a game, change options or close the room.' }; noteId = 'host'; noteT = Date.now() + 12000; } if (!wasHost) sessionStorage.removeItem(f); }
+    const p = room.phase; veils();
     if (p === 'lobby') return lobby();
     if (p === 'crown') return set('crown', wait('👑', 'Look at the TV'));
     const G = games[room.game];
@@ -72,25 +78,46 @@ export async function start(app, fb, code) {
   }
   let veilKey = '';
   function veils() {
-    const on = room.players && !room.closed && !left && mine(), k = !on ? '' : Date.now() - heard > 60000 ? 'lost' : room.mid ? room.mid : room.ask ? 'ask' + room.ask.pid + room.ask.do : note ? 'note' + noteId : room.hold ? 'hold' : room.frozen ? 'paused' : menu ? 'menu' + room.k + room.players.length : ''; if (k === veilKey) return; veilKey = k; veil.classList.toggle('on', !!k);
+    const on = room.players && !room.closed && !left && mine(), k = !on ? '' : Date.now() - heard > 60000 ? 'lost' : room.mid ? room.mid : room.ask ? 'ask' + room.ask.pid + room.ask.do : note ? 'note' + noteId : room.hold && !menu ? 'hold' : room.frozen && !menu ? 'paused' + boss() : menu ? 'menu' + menu + boss() + room.k + room.paused + JSON.stringify([room.players.map(p => p.name), room.opts, room.host, sure && sure.t]) : ''; if (k === veilKey) return; veilKey = k; veil.classList.toggle('on', !!k);
     if (!k) { veil.innerHTML = ''; return; }
     if (k === 'lost') { veil.innerHTML = wait('📺', 'Lost touch with the TV', 'The game may have been closed. This goes away if the TV comes back.') + '<a class="btn ghost" href="#">Leave</a>'; return; }
     if (room.ask && !room.mid) {
-      const mineAsk = room.ask.pid === id, end = room.ask.do === 'end'; veil.innerHTML = wait('✋', mineAsk ? 'Waiting for the host' : esc(nm(room.ask.pid)) + (end ? ' wants to end the game' : ' wants to remove someone'), mineAsk ? 'They have to say yes on the TV.' : 'The host is deciding on the TV.') + (mineAsk ? '<button class="btn alt mid">Never mind</button>' : '');
+      const mineAsk = room.ask.pid === id, end = room.ask.do === 'end';
+      if (boss() && !mineAsk) { veil.innerHTML = wait('✋', esc(nm(room.ask.pid)) + (end ? ' wants to end the game' : ' wants to remove ' + esc(nm(room.ask.who))), 'The game is paused until you decide, here or on the TV.') + '<button class="btn" data-a="0">' + (end ? 'Keep playing' : 'No') + '</button><button class="btn alt mid" data-a="1">' + (end ? 'End the game' : 'Remove them') + '</button>'; veil.querySelectorAll('[data-a]').forEach(b => { b.onclick = () => cmd({ do: 'answer', yes: b.dataset.a === '1' }); }); return; } veil.innerHTML = wait('✋', mineAsk ? 'Waiting for the host' : esc(nm(room.ask.pid)) + (end ? ' wants to end the game' : ' wants to remove someone'), mineAsk ? 'They can say yes on the TV or their phone.' : 'The host is deciding.') + (mineAsk ? '<button class="btn alt mid">Never mind</button>' : '');
       if (mineAsk) veil.querySelector('button').onclick = () => cmd({ do: 'nvm' }); return;
     }
-    if (note && !room.mid) { veil.innerHTML = wait(note.icon, esc(note.text)) + '<button class="btn">OK</button>'; veil.querySelector('button').onclick = () => { note = null; veils(); }; return; }
-    if (room.hold && !room.mid) { veil.innerHTML = wait('⏸️', 'One moment', 'The host has the menu open.'); return; }
+    if (note && !room.mid) { veil.innerHTML = wait(note.icon, esc(note.text), note.sub) + '<button class="btn">OK</button>'; veil.querySelector('button').onclick = () => { note = null; veils(); }; return; }
+    if (room.hold && !menu && !room.mid) { veil.innerHTML = wait('⏸️', 'One moment', 'The host has the menu open.'); return; }
     if (room.mid) { veil.innerHTML = wait(room.mid === 'party' ? '🎆' : '🥂', room.mid === 'party' ? 'Happy New Year!' : 'Look at the TV!', room.mid === 'party' ? 'Go hug someone.' : 'It’s almost midnight.'); return; }
-    if (room.frozen) { veil.innerHTML = wait('⏸️', 'Paused') + '<button class="btn">Resume</button>'; veil.querySelector('button').onclick = () => cmd({ do: 'resume' }); return; }
+    if (room.frozen && !menu) { veil.innerHTML = wait('⏸️', 'Paused', boss() ? '' : esc(nm(room.host)) + ' can resume the game.') + (boss() ? '<button class="btn" data-r>Resume</button><button class="btn alt mid" data-h>Host controls</button>' : ''); if (boss()) { veil.querySelector('[data-r]').onclick = () => cmd({ do: 'resume' }); veil.querySelector('[data-h]').onclick = () => { menu = 'menu'; veils(); }; } return; }
+    if (boss()) return hostMenu();
     const play = room.phase !== 'lobby';
-    veil.innerHTML = (play ? '<button class="btn" data-m="skip">Move on now</button><button class="btn alt" data-m="pause">Pause</button><button class="btn alt" data-m="end">Ask to end this game</button>' : '') + '<details><summary>Ask to remove a player</summary><div class="stack">' + room.players.filter(p => p.id !== id).map(p => '<button class="btn alt" data-kick="' + p.id + '">' + esc(p.emoji + ' ' + p.name) + '</button>').join('') + '</div></details><button class="btn alt" data-leave>Leave the game</button><button class="btn ghost" data-x>Close</button>';
+    veil.innerHTML = (play ? '<button class="btn alt" data-m="end">Ask to end this game</button>' : '') + '<details><summary>Ask to remove a player</summary><div class="stack">' + room.players.filter(p => p.id !== id).map(p => '<button class="btn alt" data-kick="' + p.id + '">' + esc(p.emoji + ' ' + p.name) + '</button>').join('') + '</div></details><button class="btn alt" data-leave>Leave the game</button><button class="btn ghost" data-x>Close</button>';
     veil.querySelectorAll('[data-m]').forEach(b => { b.onclick = () => cmd({ do: b.dataset.m }); });
     veil.querySelectorAll('[data-kick]').forEach(b => { b.onclick = () => cmd({ do: 'kick', pid: b.dataset.kick }); });
     veil.querySelector('[data-leave]').onclick = e => { if (e.target.dataset.sure) return leave(); e.target.dataset.sure = 1; e.target.textContent = 'Tap again to leave'; };
     veil.querySelector('[data-x]').onclick = () => { menu = false; veils(); };
   }
-  dots.onclick = () => { menu = !menu; veils(); };
+  /** The host's controls: the same as the TV's menu, apart from the New Year's mode, which only the TV can change. */
+  function hostMenu() {
+    const play = room.phase !== 'lobby' && room.phase !== 'crown', b = (k, l, c) => '<button class="btn ' + (c === undefined ? 'alt' : c) + '" data-k="' + k + '">' + l + '</button>', go = p => { menu = p; veils(); }, top = t => '<h2>' + t + '</h2>';
+    const ask = (t, s, y, m) => { sure = { t, s, y, m }; go('sure'); };
+    if (menu === 'sure') veil.innerHTML = wait('🤔', esc(sure.t), sure.s) + b('no', 'Cancel', '') + b('yes', sure.y, 'red');
+    else if (menu === 'options') veil.innerHTML = top('Options') + OPTS.filter(o => !o.tv).map(o => o.h ? '<h3>' + o.h + '</h3>' : '<label class="sel-row">' + o.l + '<select data-o="' + o.id + '">' + o.v.map(([v, l], i) => '<option value="' + i + '"' + (room.opts[o.id] === v ? ' selected' : '') + '>' + l + '</option>').join('') + '</select></label>').join('') + '<p class="hint">New Year’s mode is changed on the TV. Game settings start with the next game.</p>' + b('back', 'Done', '');
+    else if (menu === 'players') veil.innerHTML = top('Players') + (room.players.length < 2 ? '<p class="hint">Nobody else is here yet.</p>' : '') + room.players.filter(p => p.id !== id).map(p => '<div class="prow"><span>' + esc(p.emoji + ' ' + p.name) + (room.away.includes(p.id) ? ' 💤' : '') + '</span><button class="btn alt" data-mk="' + p.id + '">👑 Make host</button><button class="btn red" data-rm="' + p.id + '">Remove</button></div>').join('') + b('back', 'Back', '');
+    else veil.innerHTML = top('👑 Host controls') + (play ? (room.paused ? b('resume', 'Resume', '') : b('pause', 'Pause', '')) + (room.phase === 'over' ? '' : b('skip', 'Skip ahead') + b('end', 'End this game')) : '') + b('options', 'Options') + b('players', 'Players') + b('reset', 'Reset the night') + b('exit', 'Close the room', 'red') + b('leave', 'Leave the game') + b('close', 'Close this menu', 'ghost');
+    const A = {
+      no: () => go('menu'), back: () => go('menu'), close: () => go(false), options: () => go('options'), players: () => go('players'), pause: () => cmd({ do: 'pause' }), resume: () => cmd({ do: 'resume' }), skip: () => cmd({ do: 'skip' }),
+      yes: () => { const m = sure.m; sure = null; menu = false; if (m === 'leave') leave(); else cmd(m); },
+      end: () => ask('End this game?', 'Everyone goes back to the game list. Stars already won are kept.', 'End the game', { do: 'end' }), reset: () => ask('Reset the night?', 'Stops any game and sets everyone’s stars back to zero.', 'Reset', { do: 'reset' }),
+      exit: () => ask('Close the room?', 'The night ends for everyone, and scores are lost.', 'Close the room', { do: 'exit' }), leave: () => ask('Leave the game?', 'The next person who joined becomes the host.', 'Leave', 'leave')
+    };
+    veil.querySelectorAll('[data-k]').forEach(e => { e.onclick = A[e.dataset.k]; });
+    veil.querySelectorAll('[data-o]').forEach(e => { e.onchange = () => cmd({ do: 'opt', opt: e.dataset.o, v: OPTS.find(o => o.id === e.dataset.o).v[+e.value][0] }, true); });
+    veil.querySelectorAll('[data-mk]').forEach(e => { e.onclick = () => ask('Make ' + nm(e.dataset.mk) + ' the host?', 'You’ll lose these controls.', 'Make host', { do: 'host', pid: e.dataset.mk }); });
+    veil.querySelectorAll('[data-rm]').forEach(e => { e.onclick = () => ask('Remove ' + nm(e.dataset.rm) + '?', 'They can scan the code to join again.', 'Remove', { do: 'kick', pid: e.dataset.rm }); });
+  }
+  dots.onclick = () => { menu = menu ? false : 'menu'; veils(); };
   const hbt = setInterval(() => { if (document.visibilityState !== 'hidden') beat(false); }, 20000);
   const iv = setInterval(() => {
     if (!room || !room.players || room.closed) return; if (note && Date.now() > noteT) note = null; veils();

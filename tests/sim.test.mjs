@@ -54,13 +54,17 @@ for (const g of GAMES) {
   for (const len of [0, 2]) for (const nye of [true, false]) test(g.id + ' length ' + len + (nye ? '' : ' without New Year'), () => { for (const n of [2, 3, 5]) play(g.id, n, n + len, { opts: { len, pace: len ? 1.5 : 0.7 }, any: !nye }); });
   test(g.id + ' works around a phone that drops out and comes back', () => { for (const n of [2, 3, 5]) play(g.id, n, n * 3, { drop: true }); });
 }
-test('only the TV can end a game, reset or change the mode; phones have to ask', () => {
-  let room, t = 1e12; const ev = [], docs = [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }], e = new Engine(GAMES, { now: () => t, room: r => { room = r; }, priv() {}, event: x => ev.push(x), kick: id => { docs.splice(docs.findIndex(d => d.id === id), 1); } });
-  let n = 0; const say = (i, m) => { docs[i].cmd = { id: 'c' + n++, k: e.S.k, ...m }; e.onPlayers(docs); }, tv = m => { e.cmd({ k: e.S.k, ...m }, 'tv'); e.flush(); };
-  e.onPlayers(docs); say(0, { do: 'nye', on: false }); assert.equal(e.S.nye, true); say(0, { do: 'reset' });
-  say(0, { do: 'start', game: 'trivia' }); say(1, { do: 'end' }); assert.equal(e.S.game, 'trivia'); assert.equal(room.ask.pid, 'b'); assert.ok(room.frozen);
-  say(0, { do: 'skip' }); say(0, { do: 'resume' }); assert.ok(room.frozen); const left = e.S.endsAt - t; t += 60000; e.tick(); tv({ do: 'answer', yes: false }); assert.equal(e.S.game, 'trivia'); assert.equal(room.frozen, 0); assert.equal(e.S.endsAt - t, left);
-  say(1, { do: 'end' }); say(1, { do: 'nvm' }); assert.equal(room.ask, null); say(1, { do: 'end' }); tv({ do: 'answer', yes: true }); assert.equal(room.phase, 'lobby'); assert.match(room.note.text, /agreed/); assert.equal(room.frozen, 0);
-  say(0, { do: 'kick', pid: 'b' }); assert.equal(docs.length, 2); tv({ do: 'answer', yes: true }); e.onPlayers(docs); assert.equal(docs.length, 1); assert.ok(ev.includes('removed'));
-  e.S.stars.a = 5; tv({ do: 'reset' }); assert.deepEqual(e.S.stars, {}); assert.match(room.note.text, /reset/);
+test('the first to join is the host and has the controls; others have to ask; only the TV changes the mode', () => {
+  let room, t = 1e12, exits = 0; const ev = [], set = [], docs = ['a', 'b', 'c'].map(id => ({ id, name: id.toUpperCase() })), e = new Engine(GAMES, { now: () => t, room: r => { room = r; }, priv() {}, event: x => ev.push(x), setOpt: (...x) => set.push(x), exit: () => { exits++; }, kick: id => { docs.splice(docs.findIndex(d => d.id === id), 1); } });
+  let n = 0; const say = (id, m) => { docs.find(d => d.id === id).cmd = { id: 'c' + n++, k: e.S.k, ...m }; e.onPlayers(docs); }, tv = m => { e.cmd({ k: e.S.k, ...m }, 'tv'); e.flush(); };
+  e.onPlayers(docs.slice(0, 1)); e.onPlayers(docs); assert.equal(room.host, 'a');
+  say('a', { do: 'nye', on: false }); assert.equal(e.S.nye, true); say('a', { do: 'opt', opt: 'mode', v: 'any' }); say('b', { do: 'opt', opt: 'theme', v: 'ocean' }); assert.equal(set.length, 0); say('a', { do: 'opt', opt: 'theme', v: 'ocean' }); assert.equal(set.length, 1);
+  say('b', { do: 'start', game: 'trivia' }); const k = e.S.k; say('b', { do: 'skip' }); say('b', { do: 'pause' }); say('b', { do: 'reset' }); say('b', { do: 'exit' }); say('b', { do: 'host', pid: 'b' }); assert.equal(e.S.k, k); assert.equal(room.frozen, 0); assert.equal(exits, 0); assert.equal(room.host, 'a');
+  say('a', { do: 'pause' }); assert.ok(room.paused); say('b', { do: 'resume' }); assert.ok(room.paused); say('a', { do: 'resume' }); assert.ok(!room.paused);
+  say('b', { do: 'end' }); assert.equal(room.ask.pid, 'b'); say('c', { do: 'answer', yes: true }); assert.equal(e.S.game, 'trivia'); const left = e.S.endsAt - t; t += 60000; e.tick(); say('a', { do: 'answer', yes: false }); assert.equal(e.S.game, 'trivia'); assert.equal(room.frozen, 0); assert.equal(e.S.endsAt - t, left);
+  say('b', { do: 'end' }); say('b', { do: 'nvm' }); assert.equal(room.ask, null); say('b', { do: 'end' }); tv({ do: 'answer', yes: true }); assert.equal(room.phase, 'lobby'); assert.match(room.note.text, /agreed/);
+  say('a', { do: 'start', game: 'know' }); say('a', { do: 'pause' }); say('a', { do: 'skip' }); assert.equal(e.S.phase, 'write'); assert.equal(room.frozen, 0); say('a', { do: 'end' }); assert.equal(room.phase, 'lobby');
+  e.S.stars.a = 5; say('a', { do: 'reset' }); assert.deepEqual(e.S.stars, {}); assert.match(room.note.text, /reset/);
+  say('a', { do: 'kick', pid: 'c' }); e.onPlayers(docs); assert.equal(docs.length, 2); assert.ok(ev.includes('removed'));
+  say('a', { do: 'host', pid: 'b' }); assert.equal(room.host, 'b'); docs.splice(1, 1); e.onPlayers(docs); assert.equal(room.host, 'a'); say('a', { do: 'exit' }); assert.equal(exits, 1);
 });
