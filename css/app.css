@@ -1,4 +1,8 @@
-:root { --ink: #101637; --ink2: #1b2350; --gold: #ffc93c; --coral: #ff6b5e; --teal: #2fd0b5; --text: #fff8ec; --dim: #b9bfe0; }
+:root { --ink: #101637; --ink2: #1b2350; --gold: #ffc93c; --coral: #ff6b5e; --teal: #2fd0b5; --text: #fff8ec; --dim: #b9bfe0; --ray: #161e4a; }
+[data-theme=sunset] { --ink: #35122f; --ink2: #56204a; --ray: #42183a; --gold: #ffbf47; --coral: #ff7a59; --teal: #ff9ecb; --dim: #e6bcd3; }
+[data-theme=forest] { --ink: #0c2a22; --ink2: #174437; --ray: #12362b; --gold: #ffd35c; --coral: #ff8162; --teal: #8fe388; --dim: #b3d6c6; }
+[data-theme=ocean] { --ink: #06283d; --ink2: #0f4460; --ray: #0a334c; --gold: #ffd95a; --coral: #ff7d6b; --teal: #5fe3e8; --dim: #b0d3e4; }
+[data-theme=arcade] { --ink: #0b0b10; --ink2: #23232f; --ray: #14141d; --gold: #f5ff3d; --coral: #ff4f8b; --teal: #38f5c9; --dim: #b4b4c6; }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: var(--ink); color: var(--text); font: 700 18px/1.4 Nunito, system-ui, sans-serif; -webkit-text-size-adjust: 100%; }
 h1, h2, .logo { font-family: 'Lilita One', Nunito, sans-serif; font-weight: 400; line-height: 1.08; margin: 0; }

@@ -1,12 +1,14 @@
 import { waitRow, face, scoreRow, big, wait } from '../ui.js';
-const ROUNDS = [{ from: 10, dark: 5 }, { from: 10, dark: 7 }, { from: 15, dark: 11 }, { from: 12, dark: 9, fake: true }, { from: 20, dark: 17, last: true }];
-function round(c) { const g = c.g; c.admit(); if (g.r >= ROUNDS.length) return c.finish(); g.R = ROUNDS[g.r++]; g.t0 = c.now() + 4000; c.go('run', 4 + g.R.from + 6); }
+const ROUNDS = [{ from: 10, dark: 5 }, { from: 10, dark: 7 }, { from: 15, dark: 11 }, { from: 12, dark: 9, fake: true }, { from: 8, dark: 3 }, { from: 15, dark: 9, fake: true }, { from: 20, dark: 17 }];
+const plan = c => [[0, 1, 6], [0, 1, 2, 3, 6], [0, 1, 2, 3, 4, 5, 6]][c.opt('len', 1)];
+function round(c) { const g = c.g; c.admit(); if (g.r >= g.plan.length) return c.finish(); g.R = { ...ROUNDS[g.plan[g.r++]], last: g.r === g.plan.length }; g.t0 = c.clock() + 4000; c.go('run', 4 + g.R.from + 6); }
 const secs = ms => (Math.abs(ms) / 1000).toFixed(2) + ' s ' + (ms < 0 ? 'early' : 'late');
 export default {
   id: 'countdown', name: 'Countdown', nyeName: 'Countdown', icon: '⏱️', blurb: 'The clock goes dark. Tap at zero.', mins: 3,
   how: ['The TV starts counting down, then goes dark.', 'Keep counting in your head.', 'Tap your phone at exactly zero. Closest wins the round.'],
-  start(c) { c.g.r = 0; round(c); },
+  start(c) { c.g.r = 0; c.g.plan = plan(c); round(c); },
   wait(c) { return c.phase === 'run' ? c.ps() : null; },
+  fixed: true, // the pace setting must not stretch a countdown
   shift(g, ms) { if (g.t0) g.t0 += ms; },
   next(c) {
     const g = c.g;
@@ -20,7 +22,7 @@ export default {
   view(c) { const g = c.g; return { pub: c.phase === 'run' ? { t0: Math.round(g.t0), dark: g.R.dark } : { res: g.res } }; },
   tv(c) {
     const g = c.g;
-    if (c.phase === 'run') return '<div class="cd"><p class="kick">Round ' + g.r + ' of ' + ROUNDS.length + (g.R.last ? ' · double points' : g.R.fake ? ' · don’t trust your eyes' : '') + '</p><div class="num" data-live></div></div>' + waitRow(c, c.ps());
+    if (c.phase === 'run') return '<div class="cd"><p class="kick">Round ' + g.r + ' of ' + g.plan.length + (g.R.last ? ' · double points' : g.R.fake ? ' · don’t trust your eyes' : '') + '</p><div class="num" data-live></div></div>' + waitRow(c, c.ps(), ['Counting…', 'Tapped']);
     return big('Zero was…', g.res.length ? face(c, g.res[0].id) + ' was closest' : 'Nobody tapped!') + '<div class="rows">' + g.res.slice(0, 8).map(r => '<div class="rw">' + face(c, r.id) + '<span>' + secs(r.ms) + '</span><b>+' + r.pts + '</b></div>').join('') + '</div>' + scoreRow(c);
   },
   /** Runs every frame on the TV. */

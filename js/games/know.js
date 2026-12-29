@@ -8,7 +8,7 @@ function round(c) {
   const g = c.g; if (!g.two) c.admit();
   g.n++;
   const left = g.queue.filter(id => c.ps().includes(id)); // newcomers get a turn too
-  if (!g.two) c.ps().forEach(id => { if (!g.had.includes(id) && !left.includes(id) && g.total < 8) { left.push(id); g.total++; } });
+  if (!g.two) c.ps().forEach(id => { if (!g.had.includes(id) && !left.includes(id) && g.total < g.cap) { left.push(id); g.total++; } });
   if (!left.length || g.n > g.max) return c.finish({ note: g.two ? 'You read each other right ' + g.hits + ' out of ' + (g.n - 1) + ' times.' : '' });
   g.hot = left.shift(); g.queue = left; g.had.push(g.hot);
   if (g.two) { const q = c.pick('know2', c.S.nye ? [...C.PICK_NYE, ...C.PICK_ANY] : C.PICK_ANY, 1)[0]; g.q = q.q; g.opts = q.o.map(t => ({ t })); return c.go('pick', 35); }
@@ -21,8 +21,9 @@ export default {
   how2: ['One of you secretly picks an answer about yourself.', 'The other predicts what you picked.', 'Take turns. Most right predictions wins.'],
   start(c) {
     const g = c.g, ids = c.shuffle(c.ps()); g.two = ids.length === 2; g.n = 0; g.had = []; g.hits = 0;
-    g.queue = g.two ? Array.from({ length: 10 }, (_, i) => ids[i % 2]) : ids.length <= 4 ? [...ids, ...ids] : ids.slice(0, 8);
-    g.total = g.queue.length; g.max = 10; round(c);
+    const len = c.opt('len', 1);
+    g.queue = g.two ? Array.from({ length: [6, 10, 14][len] }, (_, i) => ids[i % 2]) : len === 0 ? ids.slice(0, 5) : len === 2 ? [...ids, ...ids].slice(0, 12) : ids.length <= 4 ? [...ids, ...ids] : ids.slice(0, 8);
+    g.total = g.queue.length; g.max = Math.max(10, g.total); g.cap = [5, 8, 12][len]; round(c);
   },
   wait(c) { const g = c.g; return c.phase === 'reveal' ? null : c.phase === 'vote' ? c.ps().filter(id => id !== g.hot && !g.knew.includes(id)) : c.ps(); },
   next(c, why) {
@@ -50,7 +51,7 @@ export default {
     round(c);
   },
   view(c) {
-    const g = c.g, pub = { hot: g.hot, q: fill(c, g.q, g.hot), n: g.n, of: g.two ? 10 : g.total, two: g.two }, priv = {};
+    const g = c.g, pub = { hot: g.hot, q: fill(c, g.q, g.hot), n: g.n, of: g.total, two: g.two }, priv = {};
     if (c.phase === 'pick' || c.phase === 'vote') pub.opts = g.opts.map(o => o.t);
     if (c.phase === 'vote') g.opts.forEach((o, i) => o.by.forEach(id => { priv[id] = { own: i }; }));
     if (c.phase === 'vote') g.knew.forEach(id => { priv[id] = { knew: true }; });

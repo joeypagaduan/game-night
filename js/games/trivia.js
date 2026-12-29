@@ -15,7 +15,7 @@ function ask(c) { const g = c.g, q = g.qs[g.i]; g.q = q.q; g.opts = c.shuffle(q.
 export default {
   id: 'trivia', name: 'Trivia Showdown', nyeName: 'The Year in Review', icon: '🧠', blurb: 'Fast fingers, big points', mins: 8,
   how: ['Take turns choosing a category.', 'Everyone answers every question on their phone.', 'Right answers score 100, plus up to 100 more for speed.'],
-  start(c) { const g = c.g, n = c.ps().length; g.rounds = n === 2 ? 4 : Math.min(5, n + (n === 3 ? 1 : 0)); g.r = 0; g.done = []; g.order = c.shuffle(c.ps()); pickCat(c); },
+  start(c) { const g = c.g, n = c.ps().length; g.rounds = Math.min(CATS.filter(x => c.S.nye || !x.nye).length, (n === 2 ? 4 : Math.min(5, n + (n === 3 ? 1 : 0))) + [-2, 0, 3][c.opt('len', 1)]); g.r = 0; g.done = []; g.order = c.shuffle(c.ps()); pickCat(c); },
   wait(c) { return c.phase === 'cat' ? [c.g.picker] : c.phase === 'ask' ? c.ps() : null; },
   next(c) {
     const g = c.g;

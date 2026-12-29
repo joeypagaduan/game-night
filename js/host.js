@@ -1,77 +1,165 @@
-// The TV: runs the engine, draws the 1920 x 1080 stage, plays sounds.
+// The TV: runs the engine, draws the 1920 x 1080 stage, plays sounds, and has the menus for whoever holds the controller.
 import { Engine } from './engine.js';
 import { GAMES } from './games/index.js';
 import { esc, joinLink, capsuleLink, qrSvg, keepAwake, toast } from './util.js';
 import { face, big } from './ui.js';
+import { createNav } from './nav.js';
 import * as FX from './fx.js';
-const KEY = 'gn_host', qs = new URLSearchParams(location.search);
+const KEY = 'gn_host2', OPT_KEY = 'gn_opts', qs = new URLSearchParams(location.search);
+const logo = (t, d) => [...t].map((ch, i) => ch === ' ' ? ' ' : '<span style="--i:' + (i + (d || 0)) + '">' + ch + '</span>').join('');
+
+/** Everything on the Options screen. Kept on this device, except the mode, which belongs to the room. */
+const OPTS = [
+  { h: 'Game' },
+  { id: 'mode', l: 'Mode', v: [['nye', 'New Year’s'], ['any', 'Anytime']] },
+  { id: 'len', l: 'Game length', v: [[0, 'Short'], [1, 'Normal'], [2, 'Long']] },
+  { id: 'pace', l: 'Time to answer', v: [[1.5, 'Relaxed'], [1, 'Normal'], [0.7, 'Quick']] },
+  { id: 'pick', l: 'Who picks the game', v: [['all', 'Anyone'], ['host', 'Only the TV']] },
+  { h: 'Look' },
+  { id: 'theme', l: 'Colors', v: [['midnight', 'Midnight'], ['sunset', 'Sunset'], ['forest', 'Forest'], ['ocean', 'Ocean'], ['arcade', 'Arcade']] },
+  { id: 'text', l: 'Text size', v: [['normal', 'Normal'], ['large', 'Large']] },
+  { id: 'motion', l: 'Animations', v: [['full', 'Full'], ['calm', 'Calm']] },
+  { h: 'Sound' },
+  { id: 'music', l: 'Music', v: [[0, 'Off'], [1, 'Quiet'], [2, 'Normal'], [3, 'Loud']] },
+  { id: 'sfx', l: 'Sound effects', v: [[0, 'Off'], [1, 'Quiet'], [2, 'Normal'], [3, 'Loud']] }
+];
+const opts = { len: 1, pace: 1, pick: 'all', theme: 'midnight', text: 'normal', motion: 'full', music: 2, sfx: 2 };
+try { const o = JSON.parse(localStorage.getItem(OPT_KEY)) || {}; OPTS.forEach(d => { if (d.id in opts && d.v.some(v => v[0] === o[d.id])) opts[d.id] = o[d.id]; }); } catch (e) {}
+function applyLook() {
+  document.body.dataset.theme = opts.theme; document.body.classList.toggle('calm', opts.motion === 'calm'); document.body.classList.toggle('large', opts.text === 'large');
+  FX.setVolumes(opts.sfx, opts.music); try { localStorage.setItem(OPT_KEY, JSON.stringify(opts)); } catch (e) {}
+}
 
 /** The title sequence, about 5 seconds. A click or key skips it. */
-function opening(app, logo) {
+function opening(app) {
   return new Promise(res => {
+    const skip = () => { if (ok) end(); }, nav = createNav({ layer: () => null, press: skip, back: skip, menu: skip }); let ok = false;
     const by = 'whathappened', icons = ['⏱️', '🕵️', '🎨', '🧠', '🔐'], timers = [];
     app.innerHTML = '<div class="stage opening"><div class="rays"></div><div class="oicons">' + icons.map((x, i) => '<i style="--i:' + i + '">' + x + '</i>').join('') + '</div><h1 class="logo" aria-label="Game Night">' + logo('Game Night') + '</h1><p class="credit">coded by <b></b><u></u></p><canvas></canvas></div>';
     const st = app.firstChild, fit = () => { st.style.transform = 'translate(-50%,-50%) scale(' + Math.min(innerWidth / 1920, innerHeight / 1080) + ')'; }; fit();
-    const b = st.querySelector('.credit b'), at = (ms, f) => timers.push(setTimeout(f, ms)), end = () => { timers.forEach(clearTimeout); removeEventListener('pointerdown', end); removeEventListener('keydown', end); res(); };
+    const b = st.querySelector('.credit b'), at = (ms, f) => timers.push(setTimeout(f, ms)), end = () => { timers.forEach(clearTimeout); removeEventListener('pointerdown', end); nav.stop(); res(); };
     FX.initFx(st.querySelector('canvas')); FX.sound('open');
     at(2500, () => { FX.confetti(480, 480); FX.confetti(1440, 480); });
     [...by].forEach((_, i) => at(3000 + i * 85, () => { b.textContent = by.slice(0, i + 1); FX.sound('key'); }));
-    at(5900, end); at(400, () => { addEventListener('pointerdown', end); addEventListener('keydown', end); });
+    at(5900, end); at(400, () => { ok = true; addEventListener('pointerdown', end); });
   });
 }
 
+
+/** Runs one room after another, until the page moves on. */
 export async function start(app, fb) {
+  let stop = null, over = false;
+  const run = async () => { const s = await session(app, fb, () => { if (stop) stop(); if (!over) run(); }); if (over) s(); else stop = s; };
+  await run(); return () => { over = true; if (stop) stop(); };
+}
+
+async function session(app, fb, again) {
   let saved = null; try { saved = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
   if (saved && (Date.now() - saved.t > 12 * 3600e3 || saved.me !== fb.uid())) saved = null;
-  document.body.className = 'tvmode'; const logo = (t, d) => [...t].map((ch, i) => ch === ' ' ? ' ' : '<span style="--i:' + (i + (d || 0)) + '">' + ch + '</span>').join('');
+  document.body.className = 'tvmode'; applyLook();
   const resume = await new Promise(res => {
-    app.innerHTML = '<div class="tvstart"><div class="rays"></div><h1 class="logo live" aria-label="Game Night">' + logo('Game Night') + '</h1><p class="credit">coded by <b>whathappened</b></p><button class="btn" data-a="' + (saved ? 1 : 0) + '">' + (saved ? 'Back to room ' + saved.code : 'Start the show') + '</button>' + (saved ? '<button class="btn ghost" data-a="0">New room</button>' : '') + '<p>Turn the TV’s sound up.</p></div>'; app.querySelector('[data-a]').focus();
-    app.querySelectorAll('[data-a]').forEach(b => { b.onclick = () => { FX.unlockSound(); if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {}); res(b.dataset.a === '1'); }; });
+    app.innerHTML = '<div class="tvstart" data-layer="start"><div class="rays"></div><h1 class="logo live" aria-label="Game Night">' + logo('Game Night') + '</h1><p class="credit">coded by <b>whathappened</b></p><button class="btn" data-nav="go" data-first data-a="' + (saved ? 1 : 0) + '">' + (saved ? 'Back to room ' + saved.code : 'Start the show') + '</button>' + (saved ? '<button class="btn ghost" data-nav="new" data-a="0">New room</button>' : '') + '<p class="hint">Controller: move with the D-pad, choose with ✕</p></div>';
+    const nav = createNav({ layer: () => app.querySelector('.tvstart'), adjust() {}, back() {}, menu() {}, moved: () => FX.sound('move'), press: id => { nav.stop(); FX.unlockSound(); if (document.documentElement.requestFullscreen && !document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {}); res(!!saved && id === 'go'); } });
+    nav.paint();
   });
   if (!resume) saved = null;
-  const [[code, off]] = await Promise.all([(async () => { const c = saved ? saved.code : await fb.createRoom(); return [c, await fb.syncClock(c).catch(e => { console.warn(e); return 0; })]; })(), saved ? 0 : opening(app, logo)]), now = () => Date.now() + off;
+  const [[code, off]] = await Promise.all([(async () => { const c = saved ? saved.code : await fb.createRoom(); return [c, await fb.syncClock(c).catch(e => { console.warn(e); return 0; })]; })(), saved ? 0 : opening(app)]), now = () => Date.now() + off;
   // midnight by this device's clock, on New Year's Eve only (?midnight=30 pretends it's 30 seconds away)
   const d = new Date(), eve = d.getMonth() === 11 && d.getDate() === 31;
   const midnight = qs.has('midnight') ? now() + qs.get('midnight') * 1000 : eve ? new Date(d.getFullYear() + 1, 0, 1).getTime() + off : 0;
   const year = qs.has('midnight') || d.getMonth() === 11 ? d.getFullYear() + 1 : d.getFullYear();
 
-  app.innerHTML = '<div class="stage"><div class="rays"></div><header><span class="mini"></span><span class="ttl"></span><span class="timer"></span></header><main></main><div class="wipe"></div><div class="over"></div><canvas id="fx"></canvas></div><nav class="tvbar"><button data-do="skip">Next ▸</button><button data-do="pause">Pause</button><button data-do="end">Menu</button><button data-snd>Sound</button><button data-full>Full screen</button></nav>';
-  const stage = app.querySelector('.stage'), main = stage.querySelector('main'), over = stage.querySelector('.over'), timer = stage.querySelector('.timer');
+  app.innerHTML = '<div class="stage"><div class="rays"></div><header><span class="mini"></span><span class="ttl"></span><span class="timer"></span></header><main data-layer="main"></main><footer></footer><div class="news"></div><div class="wipe"></div><div class="over"></div><div class="menu" data-layer="menu"></div><canvas id="fx"></canvas></div><nav class="tvbar"><button data-bar="menu">☰ Menu</button><button data-bar="full">Full screen</button></nav>';
+  const stage = app.querySelector('.stage'), main = stage.querySelector('main'), over = stage.querySelector('.over'), timer = stage.querySelector('.timer'), menuEl = stage.querySelector('.menu'), news = stage.querySelector('.news');
   const fit = () => { stage.style.transform = 'translate(-50%,-50%) scale(' + Math.min(innerWidth / 1920, innerHeight / 1080) + ')'; }; fit(); addEventListener('resize', fit);
   FX.initFx(stage.querySelector('canvas')); keepAwake();
-  const url = joinLink(code), qr = qrSvg(url); let mounted = false, bad = 0;
+  const url = joinLink(code), qr = qrSvg(url); let mounted = false, bad = 0, closed = false, page = null, confirm = null;
   const fail = e => { console.error(e); if (Date.now() - bad > 8000) { bad = Date.now(); toast('Trouble reaching the internet: ' + (e.code || e.message)); } };
+  const WORDS = { away: ['💤', 'dropped out'], back: ['👋', 'is back'], left: ['🚪', 'left the game'], removed: ['✂️', 'was removed'] };
   const io = {
-    now, midnight, speed: +qs.get('fast') || 1,
-    room: v => fb.setRoom(code, v).catch(fail), priv: (id, v) => fb.setPriv(code, id, v).catch(fail), kick: id => fb.removePlayer(code, id).catch(fail),
+    now, midnight, opts, speed: +qs.get('fast') || 1,
+    room: v => { if (!closed) fb.setRoom(code, v).catch(fail); }, priv: (id, v) => fb.setPriv(code, id, v).catch(fail), kick: id => fb.removePlayer(code, id).catch(fail),
     capsule: (v, cb) => fb.saveCapsule(v).then(cb).catch(fail),
-    save: S => { try { localStorage.setItem(KEY, JSON.stringify({ code, S, me: fb.uid(), t: Date.now() })); } catch (e) { console.warn(e); } },
+    save: S => { if (closed) return; try { localStorage.setItem(KEY, JSON.stringify({ code, S, me: fb.uid(), t: Date.now() })); } catch (e) { console.warn(e); } },
+    event: (type, p) => { // someone dropped out or came back: say so on the TV, whatever's on
+      const el = document.createElement('div'); el.className = 'item ' + type; el.innerHTML = '<i>' + WORDS[type][0] + '</i><span class="face" style="--c:' + p.color + '"><i>' + esc(p.emoji) + '</i>' + esc(p.name) + '</span> ' + WORDS[type][1]; news.append(el); setTimeout(() => el.remove(), 6500); while (news.children.length > 4) news.firstChild.remove();
+      FX.sound(type === 'back' ? 'join' : 'drop');
+    },
     sfx: (n, opt) => { FX.sound(n, opt); if (n === 'reveal' && !opt) setTimeout(() => FX.confetti(960, 380, 70), 800); if (n === 'strike') main.animate([0, -22, 18, -12, 7, 0].map(x => ({ transform: 'translateX(' + x + 'px)' })), 420); if (n === 'fanfare') { FX.confetti(480, 420); FX.confetti(1440, 420); } if (n === 'yay') FX.confetti(960, 380, 60); if (n === 'midnight') { FX.fireworksShow(50); FX.confetti(960, 300, 260); } },
     draw: () => { if (mounted) draw(); }
   };
-  const eng = new Engine(GAMES, io, saved && saved.S); const S = eng.S;
-  const title = G => S.nye ? G.nyeName : G.name;
+  const eng = new Engine(GAMES, io, saved && saved.S), S = eng.S;
+  if (!saved) S.nye = eve || d.getMonth() === 11 || (d.getMonth() === 0 && d.getDate() < 4);
+  const title = G => S.nye ? G.nyeName : G.name, playing = () => S.game && S.phase !== 'intro' && S.phase !== 'over';
+  const btn = (id, label, cls, extra) => '<button data-nav="' + id + '" class="tbtn ' + (cls || '') + '" ' + (extra || '') + '>' + label + '</button>';
 
+  /* ----- screens ----- */
   function lobby() {
-    const ids = eng.ids().sort((a, b) => (S.stars[b] || 0) - (S.stars[a] || 0));
-    return '<div class="lobby"><section class="join">' + qr + '<p>Scan to join, or go to<br><b>' + esc(url.replace(/^https?:\/\//, '').replace(/#.*/, '')) + '</b></p><p class="code">' + code + '</p></section><section class="who"><h1 class="logo live">' + (S.nye ? logo('New Year’s') + '<br>' + logo('Game Night', 5) : logo('Game Night')) + '</h1>' + (S.nye && midnight ? '<p class="mid" data-mid></p>' : '') +
-      '<div class="faces">' + ids.map(id => face(eng, id) + (S.plays ? '<b class="star">★ ' + (S.stars[id] || 0) + '</b>' : '')).map(x => '<div>' + x + '</div>').join('') + '</div><p class="sub">' + (ids.length < 2 ? 'Waiting for ' + (ids.length ? 'one more player' : 'players') + '…' : 'Pick a game on any phone!') + '</p></section></div>';
+    const ids = eng.ids().sort((a, b) => (S.stars[b] || 0) - (S.stars[a] || 0)), few = ids.length < 2;
+    return '<div class="lobby"><section class="join">' + qr + '<p>Scan to join, or go to<br><b>' + esc(url.replace(/^https?:\/\//, '').replace(/#.*/, '')) + '</b></p><p class="code">' + code + '</p></section><section class="who"><h1 class="logo live">' + (S.nye ? logo('New Year’s Game Night') : logo('Game Night')) + '</h1>' + (S.nye && midnight ? '<p class="mid" data-mid></p>' : '') +
+      '<div class="faces' + (ids.length > 6 ? ' many' : '') + '">' + ids.map(id => '<div>' + face(eng, id) + (S.plays ? '<b class="star">★ ' + (S.stars[id] || 0) + '</b>' : '') + '</div>').join('') + '</div><p class="sub">' + (few ? 'Waiting for ' + (ids.length ? 'one more player' : 'players') + '…' : opts.pick === 'host' ? 'Pick a game!' : 'Pick a game, here or on any phone!') + '</p>' +
+      '<div class="tiles">' + GAMES.map((g, i) => '<button data-nav="g-' + g.id + '" ' + (i ? '' : 'data-first') + (few ? ' disabled' : '') + '><i>' + g.icon + '</i><b>' + esc(title(g)) + '</b><small>' + esc(g.blurb) + '</small></button>').join('') + '</div><div class="acts">' + btn('options', '⚙️ Options') + btn('menu', '☰ Menu') + (S.plays ? btn('crown', '👑 Crown the champion') : '') + '</div></section></div>';
   }
   function results(crown) {
     const r = crown ? eng.ids().map(id => ({ id, stars: S.stars[id] || 0 })).sort((a, b) => b.stars - a.stars) : S.result.rows;
     const res = S.result || {}, link = !crown && res.link && res.link.trim();
     return (crown ? big('Tonight’s champion', r[0] ? face(eng, r[0].id) : '') : big(res.coop ? 'Team result' : 'Winner', res.title ? esc(res.title) : r[0] ? r.filter(x => x.place === 1).slice(0, 3).map(x => face(eng, x.id)).join(' ') : '', esc(res.note))) +
-      '<div class="resrow">' + (link ? qrSvg(capsuleLink(link)) : '') + '<div class="rows">' + r.slice(0, 8).map((x, i) => '<div class="rw" style="--i:' + i + '">' + face(eng, x.id) + '<span>' + (crown || res.coop ? '' : x.pts + ' points') + '</span><b>' + (crown ? '★ ' + x.stars : '+' + x.stars + ' ★') + '</b></div>').join('') + '</div></div>';
+      '<div class="resrow">' + (link ? qrSvg(capsuleLink(link)) : '') + '<div class="rows">' + r.slice(0, 8).map((x, i) => '<div class="rw" style="--i:' + i + '">' + face(eng, x.id) + '<span>' + (crown || res.coop ? '' : x.pts + ' points') + '</span><b>' + (crown ? '★ ' + x.stars : '+' + x.stars + ' ★') + '</b></div>').join('') + '</div></div><div class="acts">' + btn('go', 'Back to the games', '', 'data-first') + (crown ? '' : btn('replay', 'Play again')) + '</div>';
   }
-  /** Big groups or long answers: make everything smaller until it fits. */
-  function shrink() {
-    const ks = [...main.children]; if (getComputedStyle(main).flexDirection === 'row') return;
-    const gaps = (parseFloat(getComputedStyle(main).rowGap) || 0) * (ks.length - 1), px = stage.getBoundingClientRect().height / 1080;
-    for (let z = 1, i = 0; i < 6; i++) {
-      const tall = ks.reduce((a, k) => a + k.getBoundingClientRect().height, 0) / px + gaps; if (tall <= main.clientHeight) return;
-      z *= Math.max(0.7, main.clientHeight / tall) * 0.98; ks.forEach(k => { k.style.zoom = z; });
-    }
+  /* ----- menus ----- */
+  const optVal = o => o.id === 'mode' ? (S.nye ? 'nye' : 'any') : opts[o.id];
+  const PAGES = {
+    main: () => ['Menu', (S.game ? btn('m-close', S.why.pause ? 'Resume' : 'Keep playing', '', 'data-first') + (S.phase === 'over' ? '' : btn('m-skip', 'Skip ahead')) + btn('m-end', 'End this game') : btn('m-close', 'Close the menu', '', 'data-first')) + btn('m-options', 'Options') + btn('m-players', 'Players', '', eng.ids().length ? '' : 'disabled') + btn('m-reset', 'Reset the night') + btn('m-exit', 'Close the room and exit', 'red')],
+    options: () => ['Options', '<div class="optlist">' + OPTS.map(o => o.h ? '<h3>' + o.h + '</h3>' : '<button class="orow" data-nav="o-' + o.id + '" data-opt><span>' + o.l + '</span><b><i>◀</i>' + o.v.find(v => v[0] === optVal(o))[1] + '<i>▶</i></b></button>').join('') + '</div>' + (S.game ? '<p class="hint">Game settings start with the next game.</p>' : '') + btn('m-back', 'Done', '', 'data-first')],
+    players: () => ['Players', '<p class="hint">Choose someone to remove them.</p><div class="plist">' + eng.ids().map(id => btn('p-' + id, face(eng, id) + (S.away[id] ? ' away' : ''))).join('') + '</div>' + btn('m-back', 'Back', '', 'data-first')],
+    confirm: () => [confirm.t, '<p class="ctext">' + confirm.s + '</p>' + btn('c-no', 'Cancel', '', 'data-first') + btn('c-yes', confirm.y, 'red')]
+  };
+  let lastMenu = '';
+  function drawMenu() {
+    let h = '';
+    if (S.mid) h = '';
+    else if (S.ask) { const a = S.ask, who = face(eng, a.pid) || 'Someone'; h = '<div class="dialog" data-page="ask"><h2>' + (a.do === 'end' ? who + ' wants to end this game' : who + ' wants to remove ' + face(eng, a.who)) + '</h2><p class="ctext">The game is paused until you decide.</p>' + btn('a-no', a.do === 'end' ? 'Keep playing' : 'No', '', 'data-first') + btn('a-yes', a.do === 'end' ? 'End the game' : 'Remove them', 'red') + '</div>'; }
+    else if (page) { const [t, b] = PAGES[page](); h = '<div class="dialog" data-page="' + page + '"><h2>' + t + '</h2>' + b + '</div>'; }
+    if (h !== lastMenu) { const pg = (h.match(/data-page="(\w+)"/) || [])[1], old = menuEl.firstChild && menuEl.firstChild.dataset.page; if (pg && pg === old) { const t = menuEl.cloneNode(false); t.innerHTML = h; morph(menuEl, t); } else menuEl.innerHTML = h; lastMenu = h; menuEl.classList.toggle('on', !!h); menuEl.dataset.layer = 'menu-' + pg; }
   }
+  function open(p) { if (S.mid) return; if (!page && S.game) eng.cmd({ do: 'menu', on: true }, 'tv'); page = p; nav.focus('menu-' + p, null); eng.dirty = true; eng.flush(); }
+  function close() { page = confirm = null; if (S.why.menu) eng.cmd({ do: 'menu', on: false }, 'tv'); eng.dirty = true; eng.flush(); }
+  const sure = (t, s, y, f) => { confirm = { t, s, y, f, from: page }; open('confirm'); };
+  const tv = m => { eng.cmd({ ...m, k: S.k }, 'tv'); eng.flush(); };
+  async function exit() {
+    closed = true; clearInterval(iv); page = null; FX.setMusic(null);
+    try { localStorage.removeItem(KEY); } catch (e) {}
+    menuEl.className = 'menu on'; menuEl.innerHTML = '<div class="dialog"><h2>Thanks for playing!</h2></div>';
+    await Promise.race([fb.setRoom(code, { closed: true, theme: opts.theme, players: eng.ids().map(id => ({ id, name: S.players[id].name, emoji: S.players[id].emoji, stars: S.stars[id] || 0 })) }).catch(fail), new Promise(r => setTimeout(r, 5000))]);
+    setTimeout(again, 1500);
+  }
+  function press(id) {
+    if (closed) return; FX.unlockSound(); FX.sound(/-no$|back|close/.test(id) ? 'back' : 'ok');
+    const [a, b] = [id.slice(0, 2), id.slice(2)];
+    if (a === 'g-') tv({ do: 'start', game: b });
+    else if (id === 'options') open('options'); else if (id === 'menu') open('main');
+    else if (id === 'crown') tv({ do: 'crown' }); else if (id === 'go') tv({ do: 'go' });
+    else if (id === 'replay') { const g = S.game; tv({ do: 'go' }); tv({ do: 'start', game: g }); }
+    else if (id === 'm-close') { if (S.why.pause) eng.cmd({ do: 'resume' }, 'tv'); close(); }
+    else if (id === 'm-skip') { close(); eng.unfreeze('pause'); tv({ do: 'skip' }); }
+    else if (id === 'm-end') sure('End this game?', 'Everyone goes back to the game list. Stars already won are kept.', 'End the game', () => { close(); tv({ do: 'end' }); });
+    else if (id === 'm-options') open('options'); else if (id === 'm-players') open('players');
+    else if (id === 'm-reset') sure('Reset the night?', 'Stops any game and sets everyone’s stars back to zero. Players stay in the room.', 'Reset', () => { close(); tv({ do: 'reset' }); });
+    else if (id === 'm-exit') sure('Close the room?', 'The night ends for everyone, and every phone is told. Scores are lost.', 'Close and exit', exit);
+    else if (id === 'm-back') back(); else if (id === 'c-no') back(); else if (id === 'c-yes') { const f = confirm.f; confirm = null; f(); }
+    else if (a === 'p-') { const p = S.players[b]; if (p) sure('Remove ' + esc(p.name) + '?', 'They can scan the code to join again.', 'Remove', () => { page = 'main'; confirm = null; tv({ do: 'kick', pid: b }); }); }
+    else if (a === 'a-') tv({ do: 'answer', yes: b === 'yes' });
+  }
+  function adjust(id, dir) {
+    const o = OPTS.find(x => 'o-' + x.id === id); if (!o) return; const i = o.v.findIndex(v => v[0] === optVal(o)), v = o.v[(i + dir + o.v.length) % o.v.length][0];
+    if (o.id === 'mode') eng.cmd({ do: 'nye', on: v === 'nye' }, 'tv'); else opts[o.id] = v;
+    applyLook(); FX.sound('ok'); last = ''; eng.dirty = true; eng.flush();
+  }
+  let optFrom = null;
+  function back() { if (closed || S.mid) return; if (S.ask) { if (S.ask) tv({ do: 'answer', yes: false }); return; } if (page === 'confirm') { const f = confirm && confirm.from; confirm = null; if (f && f !== 'confirm') open(f); else close(); } else if (page === 'main' || (page === 'options' && !S.game && optFrom === 'lobby')) close(); else if (page) open('main'); else if (S.game) open('main'); }
+  const nav = createNav({ layer: () => S.mid || closed ? null : menuEl.firstChild ? menuEl : main, press: id => { if (id === 'options') optFrom = 'lobby'; if (id === 'm-options') optFrom = null; press(id); }, adjust, back: () => { if (page || S.ask) FX.sound('back'); back(); }, menu: () => { if (closed || S.mid || S.ask) return; FX.sound('ok'); if (page) close(); else open('main'); }, moved: () => FX.sound('move') });
+
+  /* ----- drawing ----- */
   /** Updates the page in place, so things already on screen keep moving instead of starting over. */
   function morph(a, b) {
     const A = [...a.childNodes], B = [...b.childNodes];
@@ -97,32 +185,46 @@ export async function start(app, fb) {
     });
   }
   function wipe(icon) { const w = stage.querySelector('.wipe'); w.innerHTML = '<i></i><i></i><i></i><i></i><i></i><b>' + icon + '</b>'; setTimeout(() => { w.innerHTML = ''; }, 1500); }
-  let last = '', lastK = -1, lastOver = '', ballAt = '';
+  /** Big groups or long answers: make everything smaller until it fits. */
+  function shrink() {
+    const ks = [...main.children]; if (getComputedStyle(main).flexDirection === 'row') return;
+    const gaps = (parseFloat(getComputedStyle(main).rowGap) || 0) * (ks.length - 1), px = stage.getBoundingClientRect().height / 1080;
+    for (let z = 1, i = 0; i < 6; i++) {
+      const tall = ks.reduce((a, k) => a + k.offsetHeight * (k.style.zoom && !('currentCSSZoom' in k) ? +k.style.zoom : 1), 0) + gaps, seen = ks.reduce((a, k) => a + k.getBoundingClientRect().height, 0) / px + gaps, h = Math.min(tall, seen) || seen;
+      if (h <= main.clientHeight) return; z *= Math.max(0.7, main.clientHeight / h) * 0.98; ks.forEach(k => { k.style.zoom = z; });
+    }
+  }
+  let last = '', few = true, lastK = -1, lastOver = '', ballAt = '';
   function draw() {
     const G = S.game && eng.games[S.game]; let h;
     if (S.phase === 'lobby') h = lobby();
     else if (S.phase === 'crown') h = results(true);
-    else if (S.phase === 'intro') { const how = S.g.ps.length === 2 && G.how2 ? G.how2 : G.how; h = '<div class="intro"><div class="ic">' + G.icon + '</div><h1>' + esc(title(G)) + '</h1><ol>' + how.map(x => '<li>' + esc(x) + '</li>').join('') + '</ol></div>'; }
+    else if (S.phase === 'intro') { const how = S.g.ps.length === 2 && G.how2 ? G.how2 : G.how; h = '<div class="intro"><div class="ic">' + G.icon + '</div><h1>' + esc(title(G)) + '</h1><ol>' + how.map(x => '<li>' + esc(x) + '</li>').join('') + '</ol></div><div class="acts">' + btn('go', 'Start now', '', 'data-first') + '</div>'; }
     else if (S.phase === 'over') h = results();
     else h = G.tv(eng);
     if (lastK !== S.k) { // a new screen
       if (S.phase === 'intro' && lastK !== -1) wipe(G.icon);
       if (S.phase === 'intro' || S.phase === 'lobby') pts = {};
       lastK = S.k; last = h; main.innerHTML = h; main.className = 'enter p-' + S.phase + ' g-' + (S.game || 'none'); shrink(); countUp();
-      const ball = main.querySelector('.ball'); if (ball) { const to = ball.style.bottom; if (ballAt && S.g.i > 0 || S.phase === 'open') { ball.style.bottom = ballAt || to; ball.getBoundingClientRect(); ball.style.bottom = to; } ballAt = to; } else ballAt = '';
+      if (S.phase === 'over' || S.phase === 'crown' || S.phase === 'intro') nav.focus('main', 'go'); else if (S.phase === 'lobby') nav.focus('main', null);
+      const ball = main.querySelector('.ball'); if (ball) { const to = ball.style.bottom; if (ballAt) { ball.style.bottom = ballAt; ball.getBoundingClientRect(); ball.style.bottom = to; } ballAt = to; } else ballAt = '';
     } else if (h !== last) { last = h; const t = main.cloneNode(false); t.innerHTML = h; morph(main, t); shrink(); }
-    stage.querySelector('.mini').textContent = S.phase === 'lobby' ? '' : 'Join: ' + code;
+    const away = eng.ids().filter(id => S.away[id]);
+    const mini = S.phase === 'lobby' ? '' : 'Join: ' + code + (away.length ? ' · 💤 ' + away.map(id => eng.name(id)).join(', ') : ''), mi = stage.querySelector('.mini'); if (mi.textContent !== mini) mi.textContent = mini;
     stage.querySelector('.ttl').textContent = G ? G.icon + ' ' + title(G) : '';
-    const o = S.mid ? '<div class="midnight"><h1 data-ny></h1><p>' + (S.mid === 'party' ? 'Happy New Year!' : 'Get ready…') + '</p></div>' : S.frozen ? '<div class="midnight"><h1>Paused</h1><p>Resume from any phone</p></div>' : '';
-    if (o !== lastOver) { over.innerHTML = o; lastOver = o; }
-    app.querySelector('[data-do=pause]').textContent = S.frozen ? 'Resume' : 'Pause';
+    const o = S.mid ? '<div class="midnight"><h1 data-ny></h1><p>' + (S.mid === 'party' ? 'Happy New Year!' : 'Get ready…') + '</p></div>' : S.why.pause && !page && !S.ask ? '<div class="midnight paused"><h1>Paused</h1><p>Resume from any phone, or press OPTIONS</p></div>' : '';
+    if (o !== lastOver) { over.innerHTML = o; lastOver = o; lastN = ''; }
+    if (S.phase === 'lobby' && few !== eng.ids().length < 2) { few = !few; if (!few) nav.focus('main', null); } // the games just became available
+    drawMenu(); nav.paint();
+    const foot = menuEl.firstChild ? '✕ Choose   ○ Back' + (page === 'options' ? '   ◀ ▶ Change' : '') : playing() ? 'OPTIONS Menu' : '✕ Choose   OPTIONS Menu', f = stage.querySelector('footer'); if (f.textContent !== foot) f.textContent = foot;
+    FX.setMusic(S.mid || closed || S.why.pause ? null : !playing() ? 'lobby' : S.game === 'countdown' ? null : S.game === 'heist' || eng.waiting() ? 'think' : null); // quiet during reveals, so they land
   }
   let lastN = '';
   function frame() {
     if (!stage.isConnected) return; requestAnimationFrame(frame);
     const G = S.game && eng.games[S.game], t = S.frozen || now(), left = Math.max(0, Math.ceil((S.endsAt - t) / 1000));
     const txt = !S.endsAt || S.early || (S.game === 'countdown' && S.phase === 'run') ? '' : left > 99 ? Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0') : String(left);
-    if (timer.textContent !== txt) { timer.textContent = txt; const hot = left <= 5 && eng.waiting(); timer.classList.toggle('hot', !!hot); if (hot && left && !S.frozen) { FX.sound('tick'); timer.animate([{ transform: 'scale(1.35)' }, { transform: 'none' }], 300); } }
+    if (timer.textContent !== txt) { timer.textContent = txt; const hot = left <= 5 && playing() && eng.waiting(); timer.classList.toggle('hot', !!hot); if (hot && left && !S.frozen) { FX.sound('tick'); timer.animate([{ transform: 'scale(1.35)' }, { transform: 'none' }], 300); } }
     if (G && G.frame && !S.frozen) G.frame(eng, main);
     const m = main.querySelector('[data-mid]');
     if (m) { const s = Math.max(0, Math.ceil((midnight - now()) / 1000)), x = s ? Math.floor(s / 3600) + ':' + String(Math.floor(s / 60) % 60).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0') + ' to ' + year : 'Happy ' + year + '!'; if (m.textContent !== x) m.textContent = x; }
@@ -131,12 +233,10 @@ export async function start(app, fb) {
   }
   mounted = true; eng.dirty = true; eng.flush(); requestAnimationFrame(frame);
   const iv = setInterval(() => { try { eng.tick(); } catch (e) { console.error(e); } }, 150);
-  const un = fb.watchPlayers(code, l => { try { eng.onPlayers(l); } catch (e) { console.error(e); } }, fail);
-  const tv = m => { eng.cmd({ ...m, k: S.k }, 'tv'); eng.flush(); };
-  app.querySelectorAll('[data-do]').forEach(b => { b.onclick = () => { tv({ do: b.dataset.do === 'pause' && S.frozen ? 'resume' : b.dataset.do }); b.blur(); }; });
-  let snd = true; app.querySelector('[data-snd]').onclick = e => { snd = !snd; FX.setSound(snd); FX.unlockSound(); e.target.textContent = snd ? 'Sound' : 'Muted'; };
-  app.querySelector('[data-full]').onclick = () => { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => {}); };
+  const un = fb.watchPlayers(code, l => { if (closed) return; try { eng.onPlayers(l); } catch (e) { console.error(e); } }, fail);
+  app.querySelector('[data-bar=menu]').onclick = () => { if (!closed && !S.ask) { if (page) close(); else open('main'); } };
+  app.querySelector('[data-bar=full]').onclick = () => { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => {}); };
   let idle; const move = () => { document.body.classList.add('awake'); clearTimeout(idle); idle = setTimeout(() => document.body.classList.remove('awake'), 3000); }; addEventListener('pointermove', move); addEventListener('pointerdown', move);
   if (qs.has('demo')) window.__eng = eng;
-  return () => { clearInterval(iv); un(); removeEventListener('resize', fit); removeEventListener('pointermove', move); removeEventListener('pointerdown', move); };
+  return () => { closed = true; clearInterval(iv); un(); nav.stop(); FX.setMusic(null); removeEventListener('resize', fit); removeEventListener('pointermove', move); removeEventListener('pointerdown', move); };
 }

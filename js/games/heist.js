@@ -53,17 +53,17 @@ export function dials(c, ids) {
 }
 const TITLE = { word: ['Password', 'Your phones know which letter each icon stands for.'], wires: ['Cut one wire', 'Only one phone can see the wires. The others have the rules. The lowest-numbered rule that fits wins.'], code: ['Crack the safe', 'Put your clues together to find the four digits.'], symbols: ['Secret handshake', 'One list has all four symbols. Tap them in that list’s order.'], dials: ['Steady the machine', 'Somebody else knows where your dial should be. Talk!'], press: ['Release the ball', 'Everyone press at the same moment. Count it down out loud!'] };
 
-function lock(c) {
-  const g = c.g; g.i++; if (g.i >= g.plan.length) return done(c, true);
-  const ids = c.ps(), t = g.plan[g.i]; g.t = t; g.op = ids[g.i % ids.length]; g.x = null; g.msg = ''; g.seen = 0; g.att = 0; g.clue = {};
+function lock(c, again) {
+  const g = c.g; if (!again) g.i++; if (g.i >= g.plan.length) return done(c, true);
+  const ids = c.on(), t = g.plan[g.i]; g.t = t; g.op = ids[g.i % ids.length]; g.x = null; g.msg = again || ''; g.seen = 0; g.att = 0; g.first = 0; g.clue = {};
   const others = ids.filter(id => id !== g.op), give = (list, to) => list.forEach((x, i) => { const id = to[i % to.length]; (g.clue[id] = g.clue[id] || []).push(x); });
   if (t === 'wires') { g.x = wires(c); give(g.x.clues, others); }
   if (t === 'code') { g.x = code(c, others.length); give(g.x.clues, ids.length === 2 ? ids : others); }
   if (t === 'symbols') { g.x = symbols(c, Math.max(3, Math.min(6, others.length))); give(g.x.cols, others); others.forEach((id, i) => { if (!g.clue[id]) g.clue[id] = [g.x.cols[i % g.x.cols.length]]; }); }
   if (t === 'word') { g.x = word(c); give(g.x.clues, ids); }
   if (t === 'dials') g.x = dials(c, ids);
-  if (t === 'press') g.pt = c.now();
-  c.go('lock', 1); c.S.dur = g.full; c.S.endsAt = c.now() + g.left; // one clock for all the locks
+  if (t === 'press') g.pt = c.clock();
+  c.go('lock', 1); c.S.dur = g.full; c.S.endsAt = c.clock() + g.left; // one clock for all the locks
 }
 function solved(c, skipped) { const g = c.g; if (!skipped) g.left = c.S.endsAt - c.now(); else g.left = c.S.endsAt - c.now() - 30000; if (g.left <= 0) return done(c, false); g.state.push(skipped ? 'skip' : 'ok'); if (!skipped) c.sfx('yay'); c.go('open', 4); }
 function strike(c, msg) { const g = c.g; g.msg = msg + ' −15 seconds'; g.strikes++; c.S.endsAt -= 15000; c.dirty = true; c.sfx('strike'); }
@@ -71,7 +71,7 @@ function done(c, win) { const g = c.g, s = Math.max(0, Math.round(g.left / 1000)
 export default {
   id: 'heist', name: 'Team Heist', nyeName: 'Save the Ball Drop', icon: '🔐', blurb: 'One team, one clock, lots of shouting', mins: 7,
   how: ['The ball is stuck and you’re all on the same team.', 'Every phone shows something different. Read yours out loud, and don’t show your screen.', 'Open every lock before time runs out. Mistakes cost 15 seconds.'],
-  start(c) { const g = c.g, n = c.ps().length; g.ps = c.shuffle(g.ps); g.full = (n === 2 ? 420 : n < 5 ? 450 : 480) * 1000 * (c.io.speed || 1); g.left = g.full; g.plan = ['word', ...c.shuffle(['wires', 'code', 'symbols', 'dials']), 'press']; g.i = -1; g.state = []; g.strikes = 0; lock(c); },
+  start(c) { const g = c.g, n = c.ps().length; g.ps = c.shuffle(g.ps); g.full = (n === 2 ? 420 : n < 5 ? 450 : 480) * 1000 * (c.io.speed || 1) * c.opt('pace', 1); g.left = g.full; const mid = c.shuffle(['wires', 'code', 'symbols', 'dials']), len = c.opt('len', 1); g.plan = ['word', ...(len === 0 ? mid.slice(0, 2) : len === 2 ? [...mid, ...c.shuffle(['wires', 'code', 'symbols'])] : mid), 'press']; if (len !== 1) g.full = g.left = Math.round(g.full * (len ? 1.5 : 0.65)); g.i = -1; g.state = []; g.strikes = 0; lock(c); },
   wait() { return null; },
   next(c, why) { const g = c.g; if (c.phase === 'open') return lock(c); if (why === 'skip') return solved(c, true); g.left = 0; done(c, false); },
   shift(g, ms) { if (g.pt) g.pt += ms; if (g.first) g.first += ms; },
@@ -86,8 +86,13 @@ export default {
       if (ok) solved(c); else strike(c, g.t === 'wires' ? 'Wrong wire!' : g.t === 'symbols' ? 'Wrong order!' : 'That’s not it.');
     }
   },
+  dropped(c, id) { // deal the lock again if the missing phone was needed for it
+    const g = c.g; if (c.phase !== 'lock' || c.on().length < 2 || c.on().includes(id)) return;
+    if (id !== g.op && g.t !== 'dials' && !(g.clue[id] || []).length) return;
+    g.left = c.S.endsAt - c.clock(); lock(c, 'Someone dropped out. New clues!');
+  },
   press(c) {
-    const g = c.g, t = c.ps().map(id => c.acts[id]).filter(v => v && v.a === g.att).map(v => v.t), all = c.ps().length;
+    const g = c.g, t = c.on().map(id => c.acts[id]).filter(v => v && v.a === g.att).map(v => v.t), all = c.on().length;
     const need = c.now() - g.pt > 30000 && all > 2 ? all - 1 : all; // after half a minute, one phone may be missing
     if (t.length >= need) { const s = Math.max(...t) - Math.min(...t); g.first = 0; if (s <= 1000) return solved(c); g.att++; g.msg = 'You were ' + (s / 1000).toFixed(1) + ' seconds apart. Get within 1 second.'; c.dirty = true; c.sfx('strike'); }
     else if (g.first && c.now() - g.first > 5000) { g.first = 0; g.att++; g.msg = 'Only ' + t.length + ' of ' + all + ' pressed. Try again, together.'; c.dirty = true; c.sfx('strike'); }
@@ -118,7 +123,7 @@ export default {
     const b = p.pub, v = p.priv; if (b.open || !v) return wait('🔓', b.open ? 'Look at the TV' : 'One moment…');
     const op = b.op === p.id, clues = v.clues.length ? '<div class="clues"><p class="hint">Read this out loud. Don’t show your phone.</p>' + v.clues.map(x => Array.isArray(x) ? '<div class="clue sym">' + x.join('<i>›</i>') + '</div>' : '<div class="clue">' + esc(x) + '</div>').join('') + '</div>' : '';
     if (b.t === 'press') return '<button class="tap" data-press>PRESS<br>TOGETHER</button><p class="hint center">Count down out loud, then all press at once.</p>';
-    if (b.t === 'dials') return '<p class="q">Your dial' + (v.mine.length > 1 ? 's' : '') + '</p>' + v.mine.map(n => '<div class="dial" data-d="' + esc(n) + '"><span>' + esc(n) + '</span><button type="button" data-s="-1" aria-label="Down">−</button><b>0</b><button type="button" data-s="1" aria-label="Up">+</button></div>').join('') + '<div class="clues"><p class="hint">Tell the others:</p>' + v.tell.map(x => '<div class="clue">' + esc(p.name(x.who)) + ': set <b>' + esc(x.n) + '</b> to <b>' + x.v + '</b></div>').join('') + '</div>';
+    if (b.t === 'dials') return !v.mine.length ? wait('🗣️', 'Help the others', 'You’re back in at the next lock.') : '<p class="q">Your dial' + (v.mine.length > 1 ? 's' : '') + '</p>' + v.mine.map(n => '<div class="dial" data-d="' + esc(n) + '"><span>' + esc(n) + '</span><button type="button" data-s="-1" aria-label="Down">−</button><b>0</b><button type="button" data-s="1" aria-label="Up">+</button></div>').join('') + '<div class="clues"><p class="hint">Tell the others:</p>' + v.tell.map(x => '<div class="clue">' + esc(p.name(x.who)) + ': set <b>' + esc(x.n) + '</b> to <b>' + x.v + '</b></div>').join('') + '</div>';
     let ctl = '';
     if (op && b.t === 'wires') ctl = '<p class="q">Describe your wires, then cut one</p><div class="wires">' + v.w.map((w, i) => '<button type="button" data-w="' + i + '"><i style="background:' + HUE[w] + '"></i><span>' + (i + 1) + '. ' + w + '</span></button>').join('') + '</div>';
     if (op && b.t === 'symbols') ctl = '<p class="q">Tap these in the right order</p><div class="four">' + v.four.map(s => '<button type="button" data-y="' + s + '">' + s + '</button>').join('') + '</div><p class="hint center">Who has one list with all four?</p>';

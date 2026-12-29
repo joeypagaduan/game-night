@@ -11,14 +11,14 @@ function deal(c) {
   g.chains = c.pick('doodle', prompts(c), n).map(t => ({ t, items: [] })); g.step = 0; c.go('draw', 80);
 }
 function live(c) {
-  const g = c.g; if (g.n >= 8) return c.finish({ stars: Object.fromEntries(c.ps().map(id => [id, g.hits >= 6 ? 5 : g.hits >= 4 ? 3 : 2])), title: g.hits + ' out of 8', note: g.hits >= 6 ? 'Practically telepathic.' : g.hits >= 4 ? 'A solid team.' : 'Art is subjective.' });
+  const g = c.g; if (g.n >= g.max) return c.finish({ stars: Object.fromEntries(c.ps().map(id => [id, g.hits >= g.max * 0.75 ? 5 : g.hits >= g.max / 2 ? 3 : 2])), title: g.hits + ' out of ' + g.max, note: g.hits >= g.max * 0.75 ? 'Practically telepathic.' : g.hits >= g.max / 2 ? 'A solid team.' : 'Art is subjective.' });
   g.drawer = c.ps()[g.n % 2]; g.n++; g.word = c.pick('live', C.LIVE, 1)[0]; g.wrong = []; c.go('live', 70);
 }
 export default {
   id: 'doodle', name: 'Doodle Telephone', nyeName: 'Draw the Year', icon: '🎨', blurb: 'Draw it, guess it, watch it fall apart', mins: 10,
   how: ['You get something silly to draw.', 'The next person guesses your drawing, then someone draws that guess.', 'Watch what happened to each one on the TV, then vote for a favorite.'],
-  how2: ['One of you draws on the phone. It shows up live on the TV.', 'The other types guesses.', 'You’re a team: get as many of the 8 as you can.'],
-  start(c) { const g = c.g; g.two = c.ps().length === 2; g.n = 0; g.hits = 0; g.round = 0; g.gallery = []; g.two ? live(c) : deal(c); },
+  how2: ['One of you draws on the phone. It shows up live on the TV.', 'The other types guesses.', 'You’re a team: get as many as you can.'],
+  start(c) { const g = c.g; g.two = c.ps().length === 2; g.n = 0; g.hits = 0; g.max = [6, 8, 12][c.opt('len', 1)]; g.round = 0; g.gallery = []; g.two ? live(c) : deal(c); },
   wait(c) { const g = c.g; return c.phase === 'draw' || c.phase === 'guess' ? g.chains.map((_, i) => holder(g, i, g.step)) : c.phase === 'fav' ? c.ps() : null; },
   input(c, pid, v) {
     const g = c.g; if (c.phase !== 'live' || pid === g.drawer || !Array.isArray(v)) return;
@@ -49,7 +49,7 @@ export default {
     }
     this.after(c);
   },
-  after(c) { return c.g.round < 2 && c.ps().length <= 5 ? deal(c) : c.finish(); },
+  after(c) { return c.g.round < [1, c.ps().length <= 5 ? 2 : 1, c.ps().length <= 5 ? 3 : 2][c.opt('len', 1)] ? deal(c) : c.finish(); },
   view(c) {
     const g = c.g, priv = {}, pub = { two: g.two };
     if (c.phase === 'live') { pub.drawer = g.drawer; priv[g.drawer] = { t: g.word }; }
@@ -62,7 +62,7 @@ export default {
     if (c.phase === 'live' || c.phase === 'liveEnd') {
       const on = c.phase === 'live', half = on && c.S.endsAt - c.now() < c.S.dur / 2;
       const word = on ? g.word.split('').map((ch, i) => ch === ' ' ? '&nbsp;' : half && i === 0 ? esc(ch) : '_').join(' ') : esc(g.word);
-      return '<div class="split"><div class="easel">' + drawing(on ? c.acts[g.drawer] : g.art) + '</div><div class="aside"><p class="kick">Drawing ' + g.n + ' of 8 · ' + g.hits + ' right</p><h2 class="word">' + word + '</h2>' + (on ? '<p>' + face(c, g.drawer) + ' is drawing</p><ul class="guesses">' + g.wrong.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>' : '<h2>' + (g.got ? 'Got it! 🎉' : 'Time’s up') + '</h2>') + '</div></div>';
+      return '<div class="split"><div class="easel">' + drawing(on ? c.acts[g.drawer] : g.art) + '</div><div class="aside"><p class="kick">Drawing ' + g.n + ' of ' + g.max + ' · ' + g.hits + ' right</p><h2 class="word">' + word + '</h2>' + (on ? '<p>' + face(c, g.drawer) + ' is drawing</p><ul class="guesses">' + g.wrong.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>' : '<h2>' + (g.got ? 'Got it! 🎉' : 'Time’s up') + '</h2>') + '</div></div>';
     }
     if (c.phase === 'draw') return big('Step ' + (g.step + 1) + ' of ' + g.len, 'Everyone’s drawing', 'No letters or numbers!') + waitRow(c, this.wait(c));
     if (c.phase === 'guess') return big('Step ' + (g.step + 1) + ' of ' + g.len, 'What on earth is it?', 'Type your best guess.') + waitRow(c, this.wait(c));

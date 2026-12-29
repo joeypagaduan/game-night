@@ -67,7 +67,7 @@ export function rig(ac) {
   const osc = (type, f, t, d, to) => { const o = ac.createOscillator(); o.type = type; o.frequency.setValueAtTime(f, t); o.connect(to); o.start(t); o.stop(t + d + 0.1); return o; };
   const noise = (t, d, type, f, q, to) => { const s = ac.createBufferSource(), b = ac.createBiquadFilter(); s.buffer = nb; s.loop = true; b.type = type; b.frequency.setValueAtTime(f, t); b.Q.value = q; s.connect(b).connect(to); s.start(t, Math.random()); s.stop(t + d + 0.1); return b; };
   return {
-    ac,
+    ac, out,
     marimba(f, t, v = 0.3) { osc('sine', f, t, 0.6, env(t, v, 0.003, 0.5, 0.35)); osc('sine', f * 4, t, 0.12, env(t, v * 0.28, 0.002, 0.08, 0.2)); },
     bell(f, t, v = 0.12, d = 1.6) { const g = env(t, v, 0.003, d, 0.7), o = osc('sine', f, t, d, g), m = ac.createGain(); m.gain.setValueAtTime(f * 1.6, t); m.gain.exponentialRampToValueAtTime(1, t + d * 0.5); osc('sine', f * 3.5, t, d, m); m.connect(o.frequency); },
     chord(fs, t, d, v = 0.1) { const g = ac.createGain(), b = ac.createBiquadFilter(); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(v, t + 0.03); g.gain.setTargetAtTime(v * 0.6, t + 0.08, 0.2); g.gain.setTargetAtTime(0.0001, t + d, 0.12); b.type = 'lowpass'; b.Q.value = 0.6; b.frequency.setValueAtTime(700, t); b.frequency.linearRampToValueAtTime(3200, t + 0.07); b.frequency.setTargetAtTime(1300, t + 0.1, 0.25); b.connect(g); g.connect(out); const w = ac.createGain(); w.gain.value = 0.5; g.connect(w).connect(verb); fs.forEach(f => [-5, 5].forEach(c => { osc('sawtooth', f, t, d + 0.8, b).detune.value = c; })); },
@@ -86,6 +86,11 @@ let step = 0;
 export const SOUNDS = {
   tick: (r, t) => r.wood(t, 1050, 0.75),
   key: (r, t) => r.wood(t, 1500 + Math.random() * 400, 0.4),
+  move: (r, t) => r.marimba(N.E5, t, 0.2),
+  ok: (r, t) => { r.marimba(N.G5, t, 0.28); r.marimba(N.C6, t + 0.06, 0.28); },
+  back: (r, t) => { r.marimba(N.E5, t, 0.22); r.marimba(N.C5, t + 0.06, 0.22); },
+  ask: (r, t) => { [0, 0.32].forEach(x => { r.bell(N.A5, t + x, 0.14, 0.9); r.bell(N.E6, t + x + 0.12, 0.12, 0.9); }); },
+  drop: (r, t) => { [N.G4, N.E4, N.D4].forEach((f, i) => r.marimba(f, t + i * 0.11, 0.28)); },
   join: (r, t) => { [N.G4, N.C5, N.E5, N.G5].forEach((f, i) => r.marimba(f, t + i * 0.07, 0.26)); r.bell(N.C6, t + 0.28, 0.07); },
   ding: (r, t) => { r.marimba(STEPS[step++ % STEPS.length], t, 0.6); }, // each answer in steps up the scale
   phase: (r, t) => { r.swoosh(t, 0.32, 0.1); r.marimba(N.G4, t + 0.12, 0.16); r.marimba(N.C5, t + 0.22, 0.18); },
@@ -115,20 +120,46 @@ export const SOUNDS = {
     r.chord(B, t1 + 24 * b, 1.8 * b, 0.05); r.chord(C, t1 + 26 * b, 1.7 * b, 0.05); r.chord([...F, N.F4], t1 + 28 * b, 3 * b, 0.06); r.crash(t1 + 28 * b, 0.14, 2);
   }
 };
-export function setSound(on) { soundOn = !!on; if (A) A[on ? 'resume' : 'suspend'](); }
 export const soundReady = () => !!A && A.state === 'running';
-let R = null;
+let R = null, M = null, vol = { sfx: 2, music: 2 };
+const VOL = [0, 0.35, 0.9, 1.5], MVOL = [0, 0.16, 0.34, 0.6];
+/** Volumes from 0 (off) to 3 (loud). */
+export function setVolumes(sfx, music) { vol = { sfx, music }; soundOn = sfx > 0; levels(); }
+function levels() { if (!A) return; R.out.gain.value = VOL[vol.sfx]; M.out.gain.setTargetAtTime(tune ? MVOL[vol.music] : 0, A.currentTime, 0.25); }
 /** Browsers only allow sound after a tap or click on the page. */
-export function unlockSound() { try { if (!A) { A = new (window.AudioContext || window.webkitAudioContext)(); R = rig(A); } if (soundOn) A.resume(); } catch (e) { A = null; } }
+export function unlockSound() { try { if (!A) { A = new (window.AudioContext || window.webkitAudioContext)(); R = rig(A); M = rig(A); levels(); } A.resume(); } catch (e) { A = null; } }
 // One moment in a game can ask for several sounds. Play only the most important, and no small ones right on top of a big one.
-const RANK = { ding: 1, phase: 1, pop: 0, join: 2, womp: 3, strike: 4, yay: 4, reveal: 5, whoosh: 5, open: 6, fanfare: 6, midnight: 9 };
+const RANK = { ding: 1, phase: 1, pop: 0, join: 2, drop: 2, ask: 5, womp: 3, strike: 4, yay: 4, reveal: 5, whoosh: 5, open: 6, fanfare: 6, midnight: 9 };
 let next = null, quiet = 0, qRank = 0;
 export function sound(kind, opt) {
   if (!soundOn || !A) return;
-  if (kind === 'tick' || kind === 'key' || kind === 'pop') { if (soundReady()) SOUNDS[kind](R, A.currentTime + 0.005); return; }
+  if (['tick', 'key', 'pop', 'move', 'ok', 'back'].includes(kind)) { if (soundReady()) SOUNDS[kind](R, A.currentTime + 0.005); return; }
   if (kind === 'phase') step = 0;
   if (performance.now() < quiet && RANK[kind] < qRank) return;
   if (next) { if (RANK[kind] > RANK[next.kind]) next = { kind, opt }; return; }
   next = { kind, opt };
   setTimeout(() => { const n = next; next = null; if (!soundReady()) return; SOUNDS[n.kind](R, A.currentTime + 0.01, n.opt); if (RANK[n.kind] > 2) { quiet = performance.now() + (n.kind === 'midnight' ? 20000 : n.kind === 'reveal' ? 1300 : 600); qRank = RANK[n.kind]; } }, 25);
 }
+
+/* ----- music: a gentle loop made up as it goes, so it never quite repeats ----- */
+let tune = null, bar = 0, nextBar = 0;
+const PROG = { // chords as bass note + notes for the melody
+  lobby: { bpm: 104, bars: [['C3', 'C4 E4 G4 C5 E5'], ['A3', 'C4 E4 A4 C5 E5'], ['F3', 'C4 F4 A4 C5 F5'], ['G3', 'D4 G4 B D5 G5']] },
+  think: { bpm: 84, bars: [['A3', 'A4 C5 E5'], ['F3', 'A4 C5 F5'], ['C3', 'G4 C5 E5'], ['G3', 'G4 D5 G5']] }
+};
+const hz = n => N[n] || 493.9; // B4
+export function playBar(r, kind, i, t) {
+  const P = PROG[kind], b = 60 / P.bpm, [root, mel] = P.bars[i % 4], notes = mel.split(' ').map(hz), low = hz(root) > 200 ? hz(root) / 2 : hz(root);
+  if (kind === 'lobby') {
+    r.bass(low, t, 0.32, 0.4); r.bass(low, t + 1.5 * b, 0.2, 0.28); r.bass(low * 1.5, t + 2.5 * b, 0.25, 0.3); r.kick(t, 0.35); r.kick(t + 2 * b, 0.3); r.clap(t + b, 0.05); r.clap(t + 3 * b, 0.06);
+    for (let k = 0; k < 8; k++) { r.shake(t + k * b / 2, k % 2 ? 0.07 : 0.035); if (k === 0 || Math.random() < 0.62) r.marimba(notes[Math.floor(Math.random() * notes.length)], t + k * b / 2, 0.2); }
+    r.chord(notes.slice(0, 3), t + b / 2, 0.12, 0.03); r.chord(notes.slice(0, 3), t + 2.5 * b, 0.12, 0.03);
+  } else {
+    r.bass(low, t, 0.7, 0.3); r.chord(notes.map(f => f / 2), t, 3.4 * b, 0.022); [0, 1, 2, 3].forEach(k => r.wood(t + k * b, k % 2 ? 780 : 620, 0.1));
+    for (let k = 1; k < 8; k++) if (Math.random() < 0.33) r.marimba(notes[Math.floor(Math.random() * notes.length)], t + k * b / 2, 0.15);
+  }
+  return 4 * b;
+}
+/** 'lobby', 'think' or null for silence. Fades between them. */
+export function setMusic(kind) { if (kind === tune) return; tune = kind; bar = 0; nextBar = 0; levels(); }
+setInterval(() => { if (!A || !tune || !vol.music || A.state !== 'running') { nextBar = 0; return; } if (nextBar < A.currentTime) nextBar = A.currentTime + 0.15; while (nextBar < A.currentTime + 0.7) nextBar += playBar(M, tune, bar++, nextBar); }, 200);

@@ -6,9 +6,10 @@ export const COLORS = ['#ff6b5e', '#2fd0b5', '#ffc93c', '#5aa9ff', '#ff8fd0', '#
 export class Engine {
   constructor(games, io, saved) {
     this.games = Object.fromEntries(games.map(g => [g.id, g])); this.list = games; this.io = io; this.rng = io.rng || Math.random;
-    this.S = saved || { players: {}, order: [], stars: {}, used: {}, custom: [], nye: true, game: null, g: null, phase: 'lobby', k: 1, dur: 0, endsAt: 0, acts: {}, seen: {}, miss: {}, frozen: 0, mid: null, midDone: false, result: null, plays: 0 };
+    this.S = saved || { players: {}, order: [], stars: {}, used: {}, custom: [], nye: true, game: null, g: null, phase: 'lobby', k: 1, dur: 0, endsAt: 0, acts: {}, seen: {}, miss: {}, frozen: 0, why: {}, away: {}, ask: null, note: null, hb: 0, mid: null, midDone: false, result: null, plays: 0 };
     if (saved && saved.savedAt && !saved.frozen) this.shift(Math.max(0, io.now() - saved.savedAt)); // the TV was reloaded: carry on where it was
-    this.lastPub = ''; this.lastPriv = {};
+    this.lastPub = ''; this.lastPriv = {}; this.beats = {}; this.kicked = new Set();
+    if (saved) this.unfreeze('menu');
   }
   /* ----- what games use ----- */
   get g() { return this.S.g; }
@@ -18,6 +19,11 @@ export class Engine {
   ids() { return this.S.order.filter(id => this.S.players[id]); }
   /** This game's players who are still here. */
   ps() { return this.g.ps.filter(id => this.S.players[id]); }
+  /** Players who are here and not away (everyone, if that leaves fewer than two). */
+  on() { const a = this.ps().filter(id => !this.S.away[id]); return a.length > 1 ? a : this.ps(); }
+  opt(k, def) { const o = this.io.opts; return o && o[k] !== undefined ? o[k] : def; }
+  /** Now, or the moment the game was paused. */
+  clock() { return this.S.frozen || this.now(); }
   name(id) { const p = this.S.players[id]; return p ? p.name : 'Someone'; }
   rnd(n) { return Math.floor(this.rng() * n); }
   shuffle(a) { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = this.rnd(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; }
@@ -30,7 +36,9 @@ export class Engine {
     this.S.used[key] = used.concat(out.map(id)); return out;
   }
   add(pid, pts) { this.g.pts[pid] = (this.g.pts[pid] || 0) + pts; }
-  go(phase, secs) { const S = this.S; S.phase = phase; S.k++; S.acts = {}; S.early = false; S.dur = secs * 1000 * (this.io.speed || 1); S.endsAt = this.now() + S.dur; this.dirty = true; this.sfx('phase'); }
+  go(phase, secs) { const S = this.S; S.phase = phase; S.k++; S.acts = {}; S.early = false; 
+    const G = this.games[S.game], timed = G && !G.fixed && phase !== 'intro' && phase !== 'over' && phase !== 'crown' && G.wait(this);
+    S.dur = Math.round(secs * 1000 * (this.io.speed || 1) * (timed ? this.opt('pace', 1) : 1)); S.endsAt = this.clock() + S.dur; this.dirty = true; this.sfx('phase'); }
   sfx(n, opt) { if (this.io.sfx) this.io.sfx(n, opt); }
   /** People who joined since the game started come in at the next round. */
   admit() { this.ids().forEach(id => { if (!this.g.ps.includes(id)) this.g.ps.push(id); }); }
@@ -47,11 +55,13 @@ export class Engine {
   }
   /* ----- players and what their phones send ----- */
   onPlayers(list) {
-    this.lastList = list; const S = this.S, here = new Set(list.map(p => p.id));
-    Object.keys(S.players).forEach(id => { if (!here.has(id)) { delete S.players[id]; this.dirty = true; } });
+    this.lastList = list; const S = this.S, here = new Set(list.filter(p => p.name).map(p => p.id));
+    Object.keys(S.players).forEach(id => { if (!here.has(id)) { const p = S.players[id]; delete S.players[id]; delete S.away[id]; delete this.beats[id]; this.dirty = true; this.event(this.kicked.delete(id) ? 'removed' : 'left', p); this.dropped(id); } });
     list.forEach(p => {
       if (!p.name) return;
-      const old = S.players[p.id];
+      const old = S.players[p.id], b = this.beats[p.id] || (this.beats[p.id] = { t: this.now(), hid: 0 });
+      if (b.hb !== p.hb) { b.hb = p.hb; b.t = this.now(); }
+      b.hid = p.hidden ? b.hid || this.now() : 0;
       if (!old) { if (!S.order.includes(p.id)) S.order.push(p.id); this.sfx('join'); }
       const color = COLORS[S.order.indexOf(p.id) % COLORS.length];
       if (!old || old.raw !== p.name || old.emoji !== p.emoji) {
@@ -76,32 +86,61 @@ export class Engine {
     const G = this.games[S.game];
     if (S.phase !== 'intro' && S.phase !== 'over' && G.input) G.input(this, pid, v);
     if (S.k !== k) return;
-    const w = this.waiting(); if (first && w) this.sfx('ding');
-    if (w && !w.length && !S.early) { S.early = true; S.endsAt = Math.min(S.endsAt, this.now() + 700); this.dirty = true; }
+    if (first && this.waiting()) this.sfx('ding');
+    this.checkIn();
+  }
+  /** Moves on shortly after the last person has answered. */
+  checkIn() { const S = this.S, w = this.waiting(); if (w && !w.length && !S.early) { S.early = true; S.endsAt = Math.min(S.endsAt, this.clock() + 700); this.dirty = true; } }
+  event(type, p) { if (this.io.event && p) this.io.event(type, p); }
+  /** Someone went away or left mid-game: don't wait for them, and let the game work around them. */
+  dropped(id) { const S = this.S, G = S.game && this.games[S.game]; if (!G || S.phase === 'intro' || S.phase === 'over') return; if (G.dropped) G.dropped(this, id); this.checkIn(); }
+  /** Phones check in every 20 seconds, and say so when they're locked or switched to another app. */
+  presence() {
+    const S = this.S, now = this.now();
+    this.ids().forEach(id => {
+      const b = this.beats[id]; if (!b || b.hb === undefined) return;
+      const away = (b.hid && now - b.hid > 4000) || now - b.t > 55000; if (!!away === !!S.away[id]) return;
+      if (away) S.away[id] = true; else { delete S.away[id]; S.miss[id] = 0; }
+      this.dirty = true; this.event(away ? 'away' : 'back', S.players[id]); if (away) this.dropped(id);
+    });
   }
   /** Who we're waiting for, or null if this phase just runs on its timer. Phones that missed the last two phases don't hold things up. */
   waiting() {
     const S = this.S; if (!S.game || S.phase === 'intro' || S.phase === 'over') return null;
     const w = this.games[S.game].wait(this); if (!w) return null;
     const need = w.filter(id => S.players[id]), left = need.filter(id => S.acts[id] === undefined);
-    const active = left.filter(id => (S.miss[id] || 0) < 2);
+    const active = left.filter(id => !S.away[id] && (S.miss[id] || 0) < 2);
     return active.length || left.length === need.length ? left : [];
   }
   cmd(m, pid) {
-    const S = this.S; this.dirty = true;
-    if (m.do === 'start' && !S.game && this.games[m.game] && this.ids().length >= 2) this.startGame(m.game);
+    const S = this.S, tv = pid === 'tv'; this.dirty = true;
+    if (!tv && m.do === 'nvm') { if (S.ask && S.ask.pid === pid) { S.ask = null; this.unfreeze('ask'); } return; }
+    if (!tv && (S.why.menu || S.why.ask || S.mid) && m.do !== 'custom') return; // the TV is busy deciding something
+    if (m.do === 'start' && (tv || this.opt('pick', 'all') === 'all') && !S.game && this.games[m.game] && this.ids().length >= 2) this.startGame(m.game);
     else if (m.do === 'go' && S.k === m.k) this.advance('skip');
     else if (m.do === 'skip' && S.k === m.k && !S.frozen) this.advance('skip');
-    else if (m.do === 'end' && S.game) this.lobby();
-    else if (m.do === 'pause' && !S.mid) { if (!S.frozen) S.frozen = this.now(); }
-    else if (m.do === 'resume' && !S.mid) this.thaw();
-    else if (m.do === 'nye') S.nye = !!m.on;
+    else if (m.do === 'end' && S.game) { if (tv) this.endGame('The host ended the game.'); else this.askTv({ do: 'end', pid }); }
+    else if (tv && m.do === 'answer' && S.ask) {
+      const a = S.ask; S.ask = null; this.unfreeze('ask');
+      if (a.do === 'end' && S.game && m.yes) this.endGame('The host agreed to end the game.'); else if (a.do === 'kick' && m.yes) this.kick(a.who); else if (!m.yes) this.tell('👍', a.do === 'end' ? 'The host says keep playing!' : 'The host said no.');
+    }
+    else if (tv && m.do === 'menu') { if (m.on) this.freeze('menu'); else this.unfreeze('menu'); }
+    else if (tv && m.do === 'reset') { S.stars = {}; S.plays = 0; S.result = null; this.lobby(); this.tell('🔄', 'The host reset the night. Scores are back to zero.'); }
+    else if (m.do === 'pause' && !S.mid) { this.freeze('pause'); }
+    else if (m.do === 'resume' && !S.mid) this.unfreeze('pause');
+    else if (tv && m.do === 'nye') S.nye = !!m.on;
     else if (m.do === 'crown' && !S.game) { this.go('crown', 25); this.sfx('fanfare'); }
     else if (m.do === 'custom' && m.text) S.custom.push({ q: String(m.text).slice(0, 120), d: ['It’s complicated', 'Ask me after midnight', 'No comment'] });
-    else if (m.do === 'kick' && m.pid && this.io.kick) this.io.kick(m.pid);
+    else if (m.do === 'kick' && S.players[m.pid]) { if (tv) this.kick(m.pid); else this.askTv({ do: 'kick', pid, who: m.pid }); }
   }
-  startGame(id) { const S = this.S; S.game = id; S.plays++; S.result = null; S.miss = {}; S.g = { ps: this.ids(), pts: {} }; this.go('intro', 14); this.sfx('whoosh'); }
-  lobby() { const S = this.S; S.game = null; S.g = null; S.phase = 'lobby'; S.k++; S.acts = {}; S.endsAt = 0; S.dur = 0; this.dirty = true; }
+  kick(id) { this.kicked.add(id); if (this.io.kick) this.io.kick(id); }
+  /** A phone wants something only the TV can allow: pause and ask there. */
+  askTv(a) { if (this.S.ask) return; this.S.ask = a; this.freeze('ask'); this.sfx('ask'); }
+  /** A message that pops up on every phone. */
+  tell(icon, text) { this.S.note = { id: Math.round(this.now()) + '-' + this.S.k, icon, text }; this.dirty = true; }
+  endGame(text) { this.lobby(); this.tell('🛑', text); }
+  startGame(id) { const S = this.S; S.note = null; S.game = id; S.plays++; S.result = null; S.miss = {}; S.g = { ps: this.ids(), pts: {} }; this.go('intro', 14); this.sfx('whoosh'); }
+  lobby() { const S = this.S; S.ask = null; S.why = S.why.mid ? { mid: true } : S.why.menu ? { menu: true } : {}; if (!S.why.mid && !S.why.menu) S.frozen = 0; S.game = null; S.g = null; S.phase = 'lobby'; S.k++; S.acts = {}; S.endsAt = 0; S.dur = 0; this.dirty = true; }
   advance(why) {
     const S = this.S;
     if (S.phase === 'crown' || S.phase === 'over') return this.lobby();
@@ -115,14 +154,19 @@ export class Engine {
   }
   /* ----- time ----- */
   shift(ms) { const S = this.S; if (S.endsAt) S.endsAt += ms; if (S.game && this.games[S.game].shift) this.games[S.game].shift(S.g, ms); }
+  /** The game can be paused for several reasons at once; it runs again when none are left. */
+  freeze(why) { const S = this.S; S.why[why] = true; if (!S.frozen) S.frozen = this.now(); this.dirty = true; }
+  unfreeze(why) { const S = this.S; delete S.why[why]; this.dirty = true; if (!Object.keys(S.why).length) this.thaw(); }
   thaw() { const S = this.S; if (!S.frozen) return; this.shift(this.now() - S.frozen); S.frozen = 0; this.dirty = true; if (this.lastList) this.onPlayers(this.lastList); }
   tick() {
     const S = this.S, now = this.now(), m = this.io.midnight;
     if (m && !S.midDone) { // the real New Year's countdown takes over whatever's on
-      if (now > m + 40000) { if (S.mid) { S.mid = null; this.thaw(); } S.midDone = true; this.dirty = true; }
-      else if (now >= m && S.mid !== 'party') { if (!S.frozen) S.frozen = now; S.mid = 'party'; this.dirty = true; this.sfx('midnight'); }
-      else if (now >= m - 15000 && !S.mid) { if (!S.frozen) S.frozen = now; S.mid = 'count'; this.dirty = true; }
+      if (now > m + 40000) { if (S.mid) { S.mid = null; this.unfreeze('mid'); } S.midDone = true; this.dirty = true; }
+      else if (now >= m && S.mid !== 'party') { this.freeze('mid'); S.mid = 'party'; this.sfx('midnight'); }
+      else if (now >= m - 15000 && !S.mid) { this.freeze('mid'); S.mid = 'count'; }
     }
+    this.presence();
+    if (now - S.hb > 20000) { S.hb = Math.round(now); this.dirty = true; } // lets phones notice if the TV goes away
     if (!S.frozen) {
       if (S.game && S.phase !== 'intro' && S.phase !== 'over' && this.games[S.game].tick) this.games[S.game].tick(this);
       if (S.endsAt && now >= S.endsAt + (S.early || !this.waiting() ? 0 : GRACE)) this.advance('time');
@@ -136,7 +180,7 @@ export class Engine {
     const S = this.S, playing = S.game && S.phase !== 'intro' && S.phase !== 'over';
     const v = playing ? this.games[S.game].view(this) : { pub: S.phase === 'over' ? S.result : null };
     const priv = v.priv || {};
-    const room = { k: S.k, game: S.game, phase: S.phase, dur: S.dur, endsAt: Math.round(S.endsAt), frozen: S.frozen, mid: S.mid, nye: S.nye, pub: v.pub, need: Object.keys(priv), ps: S.g ? S.g.ps : null,
+    const room = { hb: S.hb, hold: !!(S.why.menu || S.why.ask), ask: S.ask ? { do: S.ask.do, pid: S.ask.pid, who: S.ask.who || '' } : null, note: S.note, theme: this.opt('theme', 'midnight'), pick: this.opt('pick', 'all'), away: Object.keys(S.away), k: S.k, game: S.game, phase: S.phase, dur: S.dur, endsAt: Math.round(S.endsAt), frozen: S.frozen, mid: S.mid, nye: S.nye, pub: v.pub, need: Object.keys(priv), ps: S.g ? S.g.ps : null,
       players: this.ids().map(id => { const p = S.players[id]; return { id, name: p.name, emoji: p.emoji, color: p.color, stars: S.stars[id] || 0 }; }) };
     for (const id in priv) { const o = { k: S.k, v: priv[id] }, js = JSON.stringify(o); if (this.lastPriv[id] !== js) { this.lastPriv[id] = js; this.io.priv(id, o); } }
     const js = JSON.stringify(room); if (js !== this.lastPub) { this.lastPub = js; this.io.room(room); }

@@ -16,7 +16,7 @@ export default {
       const by = c.shuffle(c.ps()); g.all = [];
       ASK.forEach(a => by.forEach(id => { const t = tidy((c.acts[id] || {})[a.k], 140); if (t) g.all.push({ by: id, name: c.name(id), k: a.k, about: a.l, t, yes: 0, no: 0 }); }));
       if (!g.all.length) return c.finish({ title: 'No predictions this time', stars: {} });
-      g.list = c.shuffle(g.all.slice(0, 12)); g.i = 0; return c.go('show', 18);
+      g.list = c.shuffle(g.all.slice(0, [6, 12, 20][c.opt('len', 1)])); g.i = 0; return c.go('show', 18);
     }
     if (c.phase === 'show') { const x = g.list[g.i]; Object.keys(c.acts).forEach(id => { if (id !== x.by) x[c.acts[id] ? 'yes' : 'no']++; }); return c.go('tally', 5); }
     if (c.phase === 'tally') { if (++g.i < g.list.length) return c.go('show', 18); const best = k => g.list.slice().sort((a, b) => (b[k] - b[k === 'yes' ? 'no' : 'yes']) - (a[k] - a[k === 'yes' ? 'no' : 'yes']))[0]; g.likely = best('yes'); g.bold = best('no'); if (g.bold === g.likely) g.bold = null;
@@ -28,10 +28,10 @@ export default {
   view(c) { const g = c.g; return { pub: c.phase === 'show' ? { t: g.list[g.i].t, by: g.list[g.i].by } : {} }; },
   tv(c) {
     const g = c.g;
-    if (c.phase === 'write') return big('Three each', 'What will happen in 2027?', 'Someone here, the world, and your boldest one.') + waitRow(c, c.ps());
+    if (c.phase === 'write') return big('Three each', 'What will happen in 2027?', 'Someone here, the world, and your boldest one.') + waitRow(c, c.ps(), ['Writing…', 'Sealed']);
     if (c.phase === 'awards') return '<div class="two">' + [['Most likely', g.likely, '👍'], ['Boldest', g.bold, '🤯']].filter(x => x[1]).map(([l, x, i]) => '<div class="card"><p class="kick">' + i + ' ' + l + '</p><h2>' + esc(x.t) + '</h2>' + face(c, x.by) + '</div>').join('') + '</div>';
     const x = g.list[g.i], tot = x.yes + x.no;
-    return big('Prediction ' + (g.i + 1) + ' of ' + g.list.length + ' · ' + esc(x.about), '“' + esc(x.t) + '”', c.phase === 'tally' ? 'by ' + face(c, x.by) : 'Will it happen?') + (c.phase === 'tally' ? '<div class="tally"><div style="flex:' + (x.yes + 0.35) + '">👍 ' + x.yes + '</div><div style="flex:' + (x.no + 0.35) + '">👎 ' + x.no + '</div></div>' : waitRow(c, this.wait(c)));
+    return big('Prediction ' + (g.i + 1) + ' of ' + g.list.length + ' · ' + esc(x.about), '“' + esc(x.t) + '”', c.phase === 'tally' ? 'by ' + face(c, x.by) : 'Will it happen?') + (c.phase === 'tally' ? '<div class="tally"><div style="flex:' + (x.yes + 0.35) + '">👍 ' + x.yes + '</div><div style="flex:' + (x.no + 0.35) + '">👎 ' + x.no + '</div></div>' : waitRow(c, this.wait(c), ['Deciding…', 'Voted']));
   },
   phone(p) {
     if (p.phase === 'write') return p.acted !== undefined ? wait('🔮', 'Sealed', 'Waiting for the others.') : '<p class="q">Your predictions for 2027</p><form>' + ASK.map(a => '<label>' + a.l + '<textarea name="' + a.k + '" rows="2" maxlength="140" placeholder="' + a.p + '"></textarea></label>').join('') + '<button class="btn">Seal them</button></form>';

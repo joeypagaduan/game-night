@@ -19,7 +19,10 @@ Paste `firestore.rules` into Firebase console > Firestore Database > Rules, then
 
 ## Good to know
 
-- The **⋯** button on any phone can skip ahead, pause, end the game or remove a player. Moving the mouse on the TV shows the same controls.
+- **Controller on the TV:** D-pad or stick to move, ✕ to choose, ○ to go back, OPTIONS for the menu (skip, end, options, players, reset, close the room). Arrow keys, Enter, Esc and Tab do the same.
+- **Options** (TV only): New Year's or anytime mode, game length, time to answer, who picks games, colors, text size, animations, music and sound volume.
+- The **⋯** button on a phone can skip ahead, pause or leave. Ending a game or removing a player asks the TV first.
+- The TV shows who has locked in, and who has dropped out (locked their phone, switched apps, lost connection or left).
 - If the TV page reloads, *Back to room* carries on where it was. Phones rejoin by themselves.
 - On December 31 the TV counts down to midnight by its own clock, and pauses whatever game is on.
 - Try it offline with `?demo`: `/?demo#/tv` in one tab, then the join link in other tabs of the same browser. `?demo&midnight=30#/tv` pretends midnight is 30 seconds away.
