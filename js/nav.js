@@ -13,7 +13,8 @@ export function createNav({ layer, press, adjust, back, menu, moved, seen = () =
     const l = layer(), el = paint(); if (!el) return;
     if (dx && 'opt' in el.dataset) return adjust(el.dataset.nav, dx);
     const c = e => { const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }, [x, y] = c(el); let best = null, score = 1e9;
-    items(l).forEach(e => { if (e === el) return; const [a, b] = c(e), main = dx ? (a - x) * dx : (b - y) * dy, side = Math.abs(dx ? b - y : a - x); if (main < 4) return; const s = main + side * 2.2; if (s < score) { score = s; best = e; } });
+    const row = el.closest('.acts'); // left and right never wander into the row of buttons at the bottom
+    items(l).forEach(e => { if (e === el || (dx && !row && e.closest('.acts'))) return; const [a, b] = c(e), main = dx ? (a - x) * dx : (b - y) * dy, side = Math.abs(dx ? b - y : a - x); if (main < 4) return; const s = main + side * 2.2; if (s < score) { score = s; best = e; } });
     if (best) { memory[l.dataset.layer || 'main'] = best.dataset.nav; paint(); best.scrollIntoView({ block: 'nearest' }); moved(); }
   }
   function act(a) {

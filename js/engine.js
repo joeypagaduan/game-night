@@ -43,26 +43,51 @@ export class Engine {
   isReview() { const S = this.S, G = S.game && this.games[S.game]; return !!G && (S.phase === 'board' || (G.reviews || []).includes(S.phase)); }
   reviewMs() { const s = this.S.secs; return Math.round((this.opt('review', 'normal') === 'fast' ? Math.max(2.8, s * 0.5) : s) * 1000 * (this.io.speed || 1)); }
   rescale() { const S = this.S; if (!this.isReview() || S.early) return; const t0 = S.endsAt - S.dur; S.dur = this.reviewMs(); S.endsAt = Math.max(this.clock() + 400, t0 + S.dur); this.dirty = true; }
+  /** Adds places: `from` (before) and `place` (now). Best first. */
+  rank(rows) {
+    const rank = (k, out) => rows.slice().sort((a, b) => b[k] - a[k]).forEach((r, i, l) => { r[out] = i && l[i - 1][k] === r[k] ? l[i - 1][out] : i + 1; });
+    rank('was', 'from'); rank('pts', 'place'); return rows.sort((a, b) => b.pts - a.pts || a.from - b.from);
+  }
   /** The leaderboard between questions: where everyone was, and where they are now. */
   showBoard() {
-    const S = this.S, g = S.g, prev = g.prev || {}, rows = this.ps().map(id => ({ id, pts: g.pts[id] || 0, was: prev[id] || 0 }));
-    const rank = (k, out) => rows.slice().sort((a, b) => b[k] - a[k]).forEach((r, i, l) => { r[out] = i && l[i - 1][k] === r[k] ? l[i - 1][out] : i + 1; });
-    rank('was', 'from'); rank('pts', 'place'); rows.sort((a, b) => b.pts - a.pts || a.from - b.from);
+    const S = this.S, g = S.g, prev = g.prev || {}, rows = this.rank(this.ps().map(id => ({ id, pts: g.pts[id] || 0, was: prev[id] || 0 })));
     g.board = { rows, first: !g.prev }; g.prev = { ...g.pts }; g.after = S.phase; this.go('board', 4.5); this.sfx('board');
   }
   sfx(n, opt) { if (this.io.sfx) this.io.sfx(n, opt); }
   /** People who joined since the game started come in at the next round. */
-  admit() { this.ids().forEach(id => { if (!this.g.ps.includes(id)) this.g.ps.push(id); }); }
+  admit() { if (this.S.tie) return; this.ids().forEach(id => { if (!this.g.ps.includes(id)) this.g.ps.push(id); }); }
   /** Ends the game. opt.stars: { pid: n } for co-op games; otherwise stars go by place. */
   finish(opt = {}) {
     const S = this.S, pts = S.g.pts, ids = this.ps(), rows = ids.map(id => ({ id, pts: pts[id] || 0 })).sort((a, b) => b.pts - a.pts);
+    S.before = { ...S.stars };
     rows.forEach((r, i) => {
       r.place = i && rows[i - 1].pts === r.pts ? rows[i - 1].place : i + 1;
       r.stars = opt.stars ? opt.stars[r.id] || 0 : r.pts > 0 ? [0, 5, 3, 2][r.place] || 1 : 1;
-      S.stars[r.id] = (S.stars[r.id] || 0) + r.stars;
     });
+    const best = rows.filter(r => r.place === 1); if (S.tie) rows.forEach(r => { r.stars = r.place === 1 && best.length === 1 ? 1 : 0; });
+    rows.forEach(r => { S.stars[r.id] = (S.stars[r.id] || 0) + r.stars; });
+    const item = !S.tie && this.nextUp(); if (item) { item.done = true; item.win = opt.stars || opt.title ? [] : best.map(r => r.id); }
     S.result = { rows, title: opt.title || '', note: opt.note || '', coop: !!opt.stars, link: opt.link || '' };
     this.go('over', opt.link ? 90 : 25); this.sfx(opt.lost ? 'womp' : 'fanfare');
+  }
+  /* ----- a planned game night: games in a set order, then one champion ----- */
+  nextUp() { const p = this.S.plan; return p ? p.list.find(x => !x.done) || null : null; }
+  /** Sets the games still to come. A new line-up starts everyone at zero; changing one keeps what's been played. */
+  setPlan(list) {
+    const S = this.S, ids = (list || []).filter(g => this.games[g]), done = S.plan ? S.plan.list.filter(x => x.done) : [];
+    if (!ids.length && !done.length) { S.plan = null; return; }
+    if (!S.plan) { S.stars = {}; S.plays = 0; S.result = null; }
+    S.plan = { list: done.concat(ids.map(g => ({ g, done: false, win: [] }))) };
+  }
+  standings() {
+    const S = this.S, was = S.before || {}, list = S.plan.list, rows = this.rank(this.ids().map(id => ({ id, pts: S.stars[id] || 0, was: was[id] || 0 })));
+    const n = list.filter(x => x.done).length; this.lobby(); S.stand = { rows, n, of: list.length, first: n === 1 }; this.go('stand', 14); this.sfx('board');
+  }
+  /** Every game is played: crown the champion, or send players tied for first into a sudden-death Countdown. */
+  decide() {
+    const S = this.S, ids = this.ids(), top = Math.max(0, ...ids.map(id => S.stars[id] || 0)), tied = ids.filter(id => (S.stars[id] || 0) === top); S.ties = S.ties || 0;
+    if (tied.length > 1 && S.ties < 3 && this.games.countdown) { S.ties++; this.startGame('countdown'); S.tie = tied; S.g.ps = tied.slice(); return; }
+    this.lobby(); S.final = true; this.go('crown', 45); this.sfx('fanfare');
   }
   /* ----- players and what their phones send ----- */
   onPlayers(list) {
@@ -131,7 +156,7 @@ export class Engine {
     if (!tv && m.do === 'nvm') { if (S.ask && S.ask.pid === pid) { S.ask = null; this.unfreeze('ask'); } return; }
     if (!boss && (S.why.menu || S.why.ask) && m.do !== 'custom') return; // the host is busy deciding something
     if (!tv && S.mid) return;
-    if (m.do === 'start' && (boss || this.opt('pick', 'all') === 'all') && !S.game && this.games[m.game] && this.ids().length >= 2) this.startGame(m.game);
+    if (m.do === 'start' && (!S.plan || (this.nextUp() || {}).g === m.game) && S.phase === 'lobby' && (boss || this.opt('pick', 'all') === 'all') && !S.game && this.games[m.game] && this.ids().length >= 2) this.startGame(m.game);
     else if (m.do === 'go' && S.k === m.k) this.advance('skip');
     else if (boss && m.do === 'skip' && S.k === m.k) { this.unfreeze('pause'); if (!S.frozen) this.advance('skip'); }
     else if (m.do === 'end' && S.game) { if (boss) this.endGame('The host ended the game.'); else this.askTv({ do: 'end', pid }); }
@@ -140,13 +165,16 @@ export class Engine {
       if (a.do === 'end' && S.game && m.yes) this.endGame('The host agreed to end the game.'); else if (a.do === 'kick' && m.yes) this.kick(a.who); else if (!m.yes) this.tell('👍', a.do === 'end' ? 'The host says keep playing!' : 'The host said no.');
     }
     else if (tv && m.do === 'menu') { if (m.on) this.freeze('menu'); else this.unfreeze('menu'); }
-    else if (boss && m.do === 'reset') { S.stars = {}; S.plays = 0; S.result = null; this.lobby(); this.tell('🔄', 'The host reset the night. Scores are back to zero.'); }
+    else if (boss && m.do === 'reset') { S.stars = {}; S.plays = 0; S.result = null; S.ties = 0; if (S.plan) S.plan.list.forEach(x => { x.done = false; x.win = []; }); this.lobby(); this.tell('🔄', 'The host reset the night. Scores are back to zero.'); }
     else if (boss && m.do === 'opt' && m.opt !== 'mode' && this.io.setOpt) { this.io.setOpt(m.opt, m.v); this.rescale(); }
     else if (boss && m.do === 'exit' && this.io.exit) this.io.exit();
     else if (boss && m.do === 'host' && S.players[m.pid]) S.host = m.pid;
     else if (boss && m.do === 'pause' && !S.mid) { this.freeze('pause'); }
     else if (boss && m.do === 'resume' && !S.mid) this.unfreeze('pause');
     else if (tv && m.do === 'nye') S.nye = !!m.on;
+    else if (tv && m.do === 'plan' && S.phase === 'lobby') this.setPlan(m.list);
+    else if (tv && m.do === 'unplan' && S.phase === 'lobby') S.plan = null;
+    else if (m.do === 'crown' && S.plan) { if (S.phase === 'lobby' && !this.nextUp()) { S.ties = 0; this.decide(); } }
     else if (m.do === 'crown' && !S.game) { this.go('crown', 25); this.sfx('fanfare'); }
     else if (m.do === 'custom' && m.text) S.custom.push({ q: String(m.text).slice(0, 120), d: ['It’s complicated', 'Ask me after midnight', 'No comment'] });
     else if (m.do === 'kick' && S.players[m.pid]) { if (m.pid === pid) return; if (boss) this.kick(m.pid); else this.askTv({ do: 'kick', pid, who: m.pid }); }
@@ -158,10 +186,12 @@ export class Engine {
   tell(icon, text) { this.S.note = { id: Math.round(this.now()) + '-' + this.S.k, icon, text }; this.dirty = true; }
   endGame(text) { this.lobby(); this.tell('🛑', text); }
   startGame(id) { const S = this.S; S.note = null; S.game = id; S.plays++; S.result = null; S.miss = {}; S.g = { ps: this.ids(), pts: {} }; this.go('intro', 14); this.sfx('whoosh'); }
-  lobby() { const S = this.S; S.ask = null; S.why = S.why.mid ? { mid: true } : S.why.menu ? { menu: true } : {}; if (!S.why.mid && !S.why.menu) S.frozen = 0; S.game = null; S.g = null; S.phase = 'lobby'; S.k++; S.acts = {}; S.endsAt = 0; S.dur = 0; this.dirty = true; }
+  lobby() { const S = this.S; S.ask = null; S.tie = null; S.final = false; S.why = S.why.mid ? { mid: true } : S.why.menu ? { menu: true } : {}; if (!S.why.mid && !S.why.menu) S.frozen = 0; S.game = null; S.g = null; S.phase = 'lobby'; S.k++; S.acts = {}; S.endsAt = 0; S.dur = 0; this.dirty = true; }
   advance(why) {
     const S = this.S;
-    if (S.phase === 'crown' || S.phase === 'over') return this.lobby();
+    if (S.phase === 'crown') { if (S.final) S.plan = null; return this.lobby(); }
+    if (S.phase === 'stand') return this.lobby();
+    if (S.phase === 'over') { if (S.tie) return this.decide(); if (!S.plan) return this.lobby(); if (this.nextUp()) return this.standings(); S.ties = 0; return this.decide(); }
     if (!S.game) return;
     const G = this.games[S.game];
     if (S.phase === 'intro') return G.start(this);
@@ -200,7 +230,7 @@ export class Engine {
     const S = this.S, playing = S.game && S.phase !== 'intro' && S.phase !== 'over';
     const v = S.phase === 'board' ? { pub: S.g.board } : playing ? this.games[S.game].view(this) : { pub: S.phase === 'over' ? S.result : null };
     const priv = v.priv || {};
-    const rev = this.isReview(), room = { review: rev, win: rev && S.g.win || {}, hb: S.hb, host: S.host, opts: this.io.opts || {}, paused: !!S.why.pause, hold: !!(S.why.menu || S.why.ask), ask: S.ask ? { do: S.ask.do, pid: S.ask.pid, who: S.ask.who || '' } : null, note: S.note, theme: this.opt('theme', 'midnight'), pick: this.opt('pick', 'all'), away: Object.keys(S.away), k: S.k, game: S.game, phase: S.phase, dur: S.dur, endsAt: Math.round(S.endsAt), frozen: S.frozen, mid: S.mid, nye: S.nye, pub: v.pub, need: Object.keys(priv), ps: S.g ? S.g.ps : null,
+    const rev = this.isReview(), room = { review: rev, win: rev && S.g.win || {}, hb: S.hb, host: S.host, opts: this.io.opts || {}, paused: !!S.why.pause, hold: !!(S.why.menu || S.why.ask), ask: S.ask ? { do: S.ask.do, pid: S.ask.pid, who: S.ask.who || '' } : null, note: S.note, theme: this.opt('theme', 'midnight'), pick: this.opt('pick', 'all'), away: Object.keys(S.away), k: S.k, game: S.game, phase: S.phase, plan: S.plan ? S.plan.list : null, tie: S.tie || null, final: !!S.final, dur: S.dur, endsAt: Math.round(S.endsAt), frozen: S.frozen, mid: S.mid, nye: S.nye, pub: v.pub, need: Object.keys(priv), ps: S.g ? S.g.ps : null,
       players: this.ids().map(id => { const p = S.players[id]; return { id, name: p.name, emoji: p.emoji, color: p.color, stars: S.stars[id] || 0 }; }) };
     for (const id in priv) { const o = { k: S.k, v: priv[id] }, js = JSON.stringify(o); if (this.lastPriv[id] !== js) { this.lastPriv[id] = js; this.io.priv(id, o); } }
     const js = JSON.stringify(room); if (js !== this.lastPub) { this.lastPub = js; this.io.room(room); }

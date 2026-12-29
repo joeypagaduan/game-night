@@ -4,6 +4,7 @@ import { GAMES } from './games/index.js';
 import { esc, joinLink, capsuleLink, qrSvg, keepAwake, toast } from './util.js';
 import { face, big, speed } from './ui.js';
 import { createNav } from './nav.js';
+import * as PLAN from './plan.js';
 import { OPTS } from './options.js';
 import * as FX from './fx.js';
 const KEY = 'gn_host2', OPT_KEY = 'gn_opts', qs = new URLSearchParams(location.search);
@@ -43,10 +44,20 @@ async function session(app, fb, again) {
   let saved = null; try { saved = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
   if (saved && (Date.now() - saved.t > 12 * 3600e3 || saved.me !== fb.uid())) saved = null;
   document.body.className = 'tvmode'; applyLook();
-  let pad = '';
+  let pad = '', plan = null; const festive = () => { const d = new Date(); return d.getMonth() === 11 || (d.getMonth() === 0 && d.getDate() < 4); };
   const resume = await new Promise(res => {
-    app.innerHTML = '<div class="tvstart" data-layer="start"><div class="rays"></div><h1 class="logo live" aria-label="Game Night">' + logo('Game Night') + '</h1><p class="credit">coded by <b>whathappened</b></p><button class="btn" data-nav="go" data-first data-a="' + (saved ? 1 : 0) + '">' + (saved ? 'Back to room ' + saved.code : 'Start the show') + '</button>' + (saved ? '<button class="btn ghost" data-nav="new" data-a="0">New room</button>' : '') + '<p class="hint" id="pad">No controller seen yet. Press any button on it.</p></div>';
-    const nav = createNav({ layer: () => app.querySelector('.tvstart'), adjust() {}, back() {}, menu() {}, moved: () => FX.sound('move'), seen: (k, v) => { const el = document.getElementById('pad'); if (k === 'pad') pad = v.replace(/ \(.*/, ''); if (el) el.textContent = (pad ? '🎮 ' + pad + ' connected' : 'Keyboard connected') + (k === 'pad' ? '. Move with the D-pad, choose with the bottom button.' : ' · last pressed: ' + (k === 'key' ? v + ' key' : 'button ' + v)); }, press: id => { nav.stop(); FX.unlockSound(); if (document.documentElement.requestFullscreen && !document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {}); res(!!saved && id === 'go'); } });
+    let ed = null, padText = 'No controller seen yet. Press any button on it.', fit = null;
+    const first = () => { ed = null; const n = PLAN.load().length; app.innerHTML = '<div class="tvstart" data-layer="start"><div class="rays"></div><h1 class="logo live" aria-label="Game Night">' + logo('Game Night') + '</h1><p class="credit">coded by <b>whathappened</b></p><button class="btn" data-nav="go" data-first data-a="' + (saved ? 1 : 0) + '">' + (saved ? 'Back to room ' + saved.code : 'Start the show') + '</button>' + (saved ? '<button class="btn ghost" data-nav="new" data-a="0">New room</button>' : '') + '<button class="btn ghost" data-nav="plan">🗓️ ' + (n ? 'Your game night (' + n + (n === 1 ? ' game)' : ' games)') : 'Plan a game night') + '</button><p class="hint" id="pad">' + esc(padText) + '</p></div>'; };
+    const planner = () => { app.innerHTML = '<div class="stage planner" data-layer="plan"><div class="rays"></div><h1>Plan a game night</h1>' + PLAN.html(ed, { nye: festive(), buttons: [['go', '▶ Start the game night', ed.list.length ? '' : ' disabled'], ['back', 'Save and go back']] }) + '</div>'; fit(); };
+    fit = () => { const s = app.querySelector('.planner'); if (s) s.style.transform = 'translate(-50%,-50%) scale(' + Math.min(innerWidth / 1920, innerHeight / 1080) + ')'; }; addEventListener('resize', fit);
+    const leave = () => { PLAN.save(PLAN.ids(ed)); first(); nav.focus('start', 'plan'); nav.paint(); FX.sound('back'); };
+    first();
+    const nav = createNav({ layer: () => app.querySelector('.tvstart, .planner'), adjust() {}, back() { if (ed) leave(); }, menu() {}, moved: () => FX.sound('move'), seen: (k, v) => { const el = document.getElementById('pad'); if (k === 'pad') pad = v.replace(/ \(.*/, ''); padText = (pad ? '🎮 ' + pad + ' connected' : 'Keyboard connected') + (k === 'pad' ? '. Move with the D-pad, choose with the bottom button.' : ' · last pressed: ' + (k === 'key' ? v + ' key' : 'button ' + v)); if (el) el.textContent = padText; }, press: id => {
+      FX.unlockSound(); if (id === 'plan') { ed = PLAN.make(PLAN.load()); planner(); nav.paint(); FX.sound('ok'); return; }
+      if (id === 'pl:back') return leave();
+      if (id !== 'pl:go' && id.startsWith('pl:')) { FX.sound('ok'); PLAN.slide(app, () => { nav.focus('plan', PLAN.act(ed, id)); planner(); nav.paint(); }); return; }
+      if (id === 'pl:go') { plan = PLAN.ids(ed); PLAN.save(plan); }
+      nav.stop(); removeEventListener('resize', fit); if (document.documentElement.requestFullscreen && !document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {}); res(!!saved && id === 'go'); } });
     nav.paint();
   });
   if (!resume) saved = null;
@@ -73,26 +84,32 @@ async function session(app, fb, again) {
       FX.sound(type === 'back' ? 'join' : 'drop');
     },
     setOpt: (id, v) => { const o = OPTS.find(x => x.id === id); if (o && !o.tv && o.v.some(x => x[0] === v)) { opts[id] = v; applyLook(); FX.sound('ok'); last = ''; eng.rescale(); eng.dirty = true; if (id === 'review' && eng.isReview()) nav.focus('main', 'r-' + v); } }, exit: () => exit(),
-    sfx: (n, opt) => { FX.sound(n, opt); if (n === 'reveal' && !opt) setTimeout(() => { const w = Object.keys((S.g || {}).win || {}).length, all = S.g && S.game !== 'quiz' && w >= eng.ps().length - (S.game === 'know' ? 1 : 0); FX.cannons(70 + 30 * Math.min(w, 5)); if (all && w > 1) FX.fireworksShow(3); }, 800); if (n === 'strike') main.animate([0, -22, 18, -12, 7, 0].map(x => ({ transform: 'translateX(' + x + 'px)' })), 420); if (n === 'fanfare') { FX.confetti(480, 420); FX.confetti(1440, 420); } if (n === 'yay') { FX.confetti(960, 380, 60); FX.cannons(90); } if (n === 'midnight') { FX.fireworksShow(50); FX.confetti(960, 300, 260); } },
+    sfx: (n, opt) => { FX.sound(n, opt); if (n === 'reveal' && !opt) setTimeout(() => { const w = Object.keys((S.g || {}).win || {}).length, all = S.g && S.game !== 'quiz' && w >= eng.ps().length - (S.game === 'know' ? 1 : 0); FX.cannons(70 + 30 * Math.min(w, 5)); if (all && w > 1) FX.fireworksShow(3); }, 800); if (n === 'strike') main.animate([0, -22, 18, -12, 7, 0].map(x => ({ transform: 'translateX(' + x + 'px)' })), 420); if (n === 'fanfare') { FX.confetti(480, 420); FX.confetti(1440, 420); if (S.final) { FX.fireworksShow(26); FX.cannons(160); } } if (n === 'yay') { FX.confetti(960, 380, 60); FX.cannons(90); } if (n === 'midnight') { FX.fireworksShow(50); FX.confetti(960, 300, 260); } },
     draw: () => { if (mounted) draw(); }
   };
   const eng = new Engine(GAMES, io, saved && saved.S), S = eng.S;
   if (!saved) S.nye = eve || d.getMonth() === 11 || (d.getMonth() === 0 && d.getDate() < 4);
+  if (plan) eng.cmd({ do: 'plan', list: plan }, 'tv');
   const title = G => S.nye ? G.nyeName : G.name, playing = () => S.game && S.phase !== 'intro' && S.phase !== 'over';
   const btn = (id, label, cls, extra) => '<button data-nav="' + id + '" class="tbtn ' + (cls || '') + '" ' + (extra || '') + '>' + label + '</button>';
 
   /* ----- screens ----- */
+  function lineup(few) {
+    const next = eng.nextUp(), L = S.plan.list;
+    return '<div class="trail2' + (L.length > 8 ? ' many' : '') + '">' + L.map((x, i) => { const g = eng.games[x.g], w = x.win.filter(id => S.players[id]); return '<div class="stop' + (x.done ? ' done' : x === next ? ' next' : '') + '"><em>' + (i + 1) + '</em><i>' + g.icon + '</i><span><b>' + esc(title(g)) + '</b><small>' + (x.done ? w.length ? '🏆 ' + w.slice(0, 2).map(id => esc(eng.name(id))).join(', ') : 'Played ✓' : x === next ? 'Up next' : '') + '</small></span></div>'; }).join('') + '</div><div class="acts">' +
+      (next ? btn('g-' + next.g, '▶ Start ' + esc(title(eng.games[next.g])), 'go', 'data-first' + (few ? ' disabled' : '')) : btn('crown', '👑 Crown the champion', 'go', 'data-first' + (few ? ' disabled' : ''))) + btn('plan', '🗓️ Edit the line-up') + btn('options', '⚙️ Options') + btn('menu', '☰ Menu') + '</div></section></div>';
+  }
   function lobby() {
     const ids = eng.ids().sort((a, b) => (S.stars[b] || 0) - (S.stars[a] || 0)), few = ids.length < 2;
     return '<div class="lobby"><section class="join">' + qr + '<p>Scan to join, or go to<br><b>' + esc(url.replace(/^https?:\/\//, '').replace(/#.*/, '')) + '</b></p><p class="code">' + code + '</p></section><section class="who"><h1 class="logo live">' + (S.nye ? logo('New Year’s Game Night') : logo('Game Night')) + '</h1>' + (S.nye && midnight ? '<p class="mid" data-mid></p>' : '') +
-      '<div class="faces' + (ids.length > 6 ? ' many' : '') + '">' + ids.map(id => '<div>' + face(eng, id) + (id === S.host ? '<b class="star">👑 Host</b>' : '') + (S.plays ? '<b class="star">★ ' + (S.stars[id] || 0) + '</b>' : '') + '</div>').join('') + '</div><p class="sub">' + (few ? 'Waiting for ' + (ids.length ? 'one more player' : 'players') + '…' : opts.pick === 'host' ? esc(eng.name(S.host)) + ' picks the game' : 'Pick a game, here or on any phone!') + '</p>' +
-      '<div class="tiles">' + GAMES.map((g, i) => '<button data-nav="g-' + g.id + '" ' + (i ? '' : 'data-first') + (few ? ' disabled' : '') + '><i>' + g.icon + '</i><b>' + esc(title(g)) + '</b><small>' + esc(g.blurb) + '</small></button>').join('') + '</div><div class="acts">' + btn('options', '⚙️ Options') + btn('menu', '☰ Menu') + (S.plays ? btn('crown', '👑 Crown the champion') : '') + '</div></section></div>';
+      '<div class="faces' + (ids.length > 6 ? ' many' : '') + '">' + ids.map(id => '<div>' + face(eng, id) + (id === S.host ? '<b class="star">👑 Host</b>' : '') + (S.plays ? '<b class="star">★ ' + (S.stars[id] || 0) + '</b>' : '') + '</div>').join('') + '</div><p class="sub">' + (few ? 'Waiting for ' + (ids.length ? 'one more player' : 'players') + '…' : S.plan ? eng.nextUp() ? 'Game ' + (S.plan.list.indexOf(eng.nextUp()) + 1) + ' of ' + S.plan.list.length : 'That was the last game!' : opts.pick === 'host' ? esc(eng.name(S.host)) + ' picks the game' : 'Pick a game, here or on any phone!') + '</p>' +
+      (S.plan ? lineup(few) : '<div class="tiles">' + GAMES.map((g, i) => '<button data-nav="g-' + g.id + '" ' + (i ? '' : 'data-first') + (few ? ' disabled' : '') + '><i>' + g.icon + '</i><b>' + esc(title(g)) + '</b><small>' + esc(g.blurb) + '</small></button>').join('') + '</div><div class="acts">' + btn('options', '⚙️ Options') + btn('menu', '☰ Menu') + btn('plan', '🗓️ Plan a game night') + (S.plays ? btn('crown', '👑 Crown the champion') : '') + '</div></section></div>');
   }
   function results(crown) {
     const r = crown ? eng.ids().map(id => ({ id, stars: S.stars[id] || 0 })).sort((a, b) => b.stars - a.stars) : S.result.rows;
     const res = S.result || {}, link = !crown && res.link && res.link.trim();
-    return (crown ? big('Tonight’s champion', r[0] ? face(eng, r[0].id) : '') : big(res.coop ? 'Team result' : 'Winner', res.title ? esc(res.title) : r[0] ? r.filter(x => x.place === 1).slice(0, 3).map(x => face(eng, x.id)).join(' ') : '', esc(res.note))) +
-      '<div class="resrow">' + (link ? qrSvg(capsuleLink(link)) : '') + '<div class="rows">' + r.slice(0, 8).map((x, i) => '<div class="rw" style="--i:' + i + '">' + face(eng, x.id) + '<span>' + (crown || res.coop ? '' : x.pts + ' points') + '</span><b>' + (crown ? '★ ' + x.stars : '+' + x.stars + ' ★') + '</b></div>').join('') + '</div></div><div class="acts">' + btn('go', 'Back to the games', '', 'data-first') + (crown ? '' : btn('replay', 'Play again')) + '</div>';
+    return (crown ? big(S.final ? 'Your game night champion' : 'Tonight’s champion', r.filter(x => x.stars === r[0].stars).slice(0, 3).map(x => face(eng, x.id)).join(' ')) : big(S.tie ? 'Tie-breaker' : res.coop ? 'Team result' : 'Winner', res.title ? esc(res.title) : r[0] ? r.filter(x => x.place === 1).slice(0, 3).map(x => face(eng, x.id)).join(' ') : '', esc(res.note))) +
+      '<div class="resrow">' + (link ? qrSvg(capsuleLink(link)) : '') + '<div class="rows">' + r.slice(0, 8).map((x, i) => '<div class="rw" style="--i:' + i + '">' + face(eng, x.id) + '<span>' + (crown || res.coop ? '' : x.pts + ' points') + '</span><b>' + (crown ? '★ ' + x.stars : '+' + x.stars + ' ★') + '</b></div>').join('') + '</div></div><div class="acts">' + btn('go', S.tie || (S.plan && !crown && !eng.nextUp()) ? '👑 Crown the champion' : S.plan && !crown ? 'See the standings' : 'Back to the games', '', 'data-first') + (crown || S.plan ? '' : btn('replay', 'Play again')) + '</div>';
   }
   /** Who got it right, leaping along the bottom of a review. */
   function cheer() {
@@ -103,13 +120,13 @@ async function session(app, fb, again) {
   }
   /** Drawn where everyone ends up; settle() then starts them from where they were. */
   function board() {
-    const { rows } = S.g.board, max = Math.max(1, ...rows.map(r => r.pts)), h = Math.min(104, Math.floor(700 / rows.length));
-    return '<h2 class="btitle">Leaderboard</h2><div class="board" style="--h:' + h + 'px;height:' + h * rows.length + 'px">' + rows.map((r, i) => '<span class="slot" style="--y:' + i + '">' + r.place + '</span>').join('') + rows.map((r, i) => {
-      const up = r.from - r.place; return '<div class="br' + (r.place === 1 && r.pts > 0 ? ' top' : '') + '" data-was="' + r.was + '" data-id="' + r.id + '" style="--y:' + i + ';--w:' + Math.max(0, r.pts / max).toFixed(3) + ';--c:' + ((S.players[r.id] || {}).color || '#fff') + '"><div class="bar"></div>' + face(eng, r.id) + (r.place === 1 && r.pts > 0 ? '<i class="crown">👑</i>' : '') + (up > 0 && !S.g.board.first ? '<i class="climb">▲ ' + up + '</i>' : '') + '<em class="gain' + (r.pts < r.was ? ' loss' : '') + '">' + (r.pts > r.was ? '+' + (r.pts - r.was) : r.pts < r.was ? '−' + (r.was - r.pts) : '') + '</em><b data-p="' + r.id + '" data-from="' + r.was + '">' + r.pts + '</b></div>';
-    }).join('') + '</div>';
+    const st = S.phase === 'stand', B = st ? S.stand : S.g.board, { rows } = B, star = st ? ' ★' : '', max = Math.max(1, ...rows.map(r => r.pts)), h = Math.min(104, Math.floor(700 / rows.length));
+    return '<h2 class="btitle">' + (st ? 'After game ' + B.n + ' of ' + B.of : 'Leaderboard') + '</h2><div class="board" style="--h:' + h + 'px;height:' + h * rows.length + 'px">' + rows.map((r, i) => '<span class="slot" style="--y:' + i + '">' + r.place + '</span>').join('') + rows.map((r, i) => {
+      const up = r.from - r.place; return '<div class="br' + (r.place === 1 && r.pts > 0 ? ' top' : '') + '" data-was="' + r.was + '" data-id="' + r.id + '" style="--y:' + i + ';--w:' + Math.max(0, r.pts / max).toFixed(3) + ';--c:' + ((S.players[r.id] || {}).color || '#fff') + '"><div class="bar"></div>' + face(eng, r.id) + (r.place === 1 && r.pts > 0 ? '<i class="crown">👑</i>' : '') + (up > 0 && !B.first ? '<i class="climb">▲ ' + up + '</i>' : '') + '<em class="gain' + (r.pts < r.was ? ' loss' : '') + '">' + (r.pts > r.was ? '+' + (r.pts - r.was) : r.pts < r.was ? '−' + (r.was - r.pts) : '') + '</em><b data-p="' + r.id + '" data-from="' + r.was + '">' + r.pts + '</b>' + (st ? '<u>★</u>' : '') + '</div>';
+    }).join('') + '</div>' + (st ? '<div class="acts">' + btn('go', 'Next: ' + esc(title(eng.games[eng.nextUp().g])), '', 'data-first') + '</div>' : '');
   }
   function settle() {
-    const el = main.querySelector('.board'); if (!el) return; const rs = [...el.querySelectorAll('.br')], end = rs.map(r => [r.style.getPropertyValue('--y'), r.style.getPropertyValue('--w')]), max = Math.max(1, ...S.g.board.rows.map(r => r.pts));
+    const el = main.querySelector('.board'); if (!el) return; const rs = [...el.querySelectorAll('.br')], end = rs.map(r => [r.style.getPropertyValue('--y'), r.style.getPropertyValue('--w')]), max = Math.max(1, ...(S.phase === 'stand' ? S.stand : S.g.board).rows.map(r => r.pts));
     rs.slice().sort((a, b) => b.dataset.was - a.dataset.was).forEach((r, i) => { r.style.setProperty('--y', i); r.style.setProperty('--w', Math.max(0, r.dataset.was / max).toFixed(3)); }); el.getBoundingClientRect(); el.classList.add('go');
     setTimeout(() => { if (el.isConnected) rs.forEach((r, i) => { r.style.setProperty('--y', end[i][0]); r.style.setProperty('--w', end[i][1]); }); }, 700);
   }
@@ -119,12 +136,13 @@ async function session(app, fb, again) {
     main: () => ['Menu', (S.game ? btn('m-close', S.why.pause ? 'Resume' : 'Keep playing', '', 'data-first') + (S.phase === 'over' ? '' : btn('m-skip', 'Skip ahead')) + btn('m-end', 'End this game') : btn('m-close', 'Close the menu', '', 'data-first')) + btn('m-options', 'Options') + btn('m-players', 'Players', '', eng.ids().length ? '' : 'disabled') + btn('m-reset', 'Reset the night') + btn('m-exit', 'Close the room and exit', 'red')],
     options: () => ['Options', '<div class="optlist">' + OPTS.map(o => o.h ? '<h3>' + o.h + '</h3>' : '<button class="orow" data-nav="o-' + o.id + '" data-opt><span>' + o.l + '</span><b><i>◀</i>' + o.v.find(v => v[0] === optVal(o))[1] + '<i>▶</i></b></button>').join('') + '</div>' + (S.game ? '<p class="hint">Game settings start with the next game.</p>' : '') + btn('m-back', 'Done', '', 'data-first')],
     players: () => ['Players', '<p class="hint">Choose someone to make them the host or remove them.</p><div class="plist">' + eng.ids().map(id => btn('p-' + id, face(eng, id) + (id === S.host ? ' 👑' : '') + (S.away[id] ? ' away' : ''))).join('') + '</div>' + btn('m-back', 'Back', '', 'data-first')],
+    plan: () => ['Tonight’s line-up', PLAN.html(ed, { nye: S.nye, done: played(), buttons: [['go', S.plan ? '✓ Save the line-up' : '▶ Use this line-up', ed.list.length || played().length ? '' : ' disabled'], ['back', 'Cancel'], ...(S.plan ? [['off', 'Switch to free play']] : [])] }) + (!S.plan && S.plays ? '<p class="hint">A new line-up starts everyone at 0 ★.</p>' : '')],
     player: () => [S.players[who] ? face(eng, who) : 'Gone', (S.players[who] && who !== S.host ? btn('h-host', '👑 Make them the host') : '') + (S.players[who] ? btn('h-kick', 'Remove from the room', 'red') : '') + btn('m-back', 'Back', '', 'data-first')],
     confirm: () => [confirm.t, '<p class="ctext">' + confirm.s + '</p>' + btn('c-no', 'Cancel', '', 'data-first') + btn('c-yes', confirm.y, 'red')]
   };
-  let lastMenu = '';
+  let lastMenu = '', ed = null; const played = () => S.plan ? S.plan.list.filter(x => x.done).map(x => x.g) : [];
   function drawMenu() {
-    let h = '';
+    let h = ''; if (page === 'plan' && S.phase !== 'lobby') page = null; // someone started the next game
     if (S.mid) h = '';
     else if (S.ask) { const a = S.ask, asker = face(eng, a.pid) || 'Someone'; h = '<div class="dialog" data-page="ask"><h2>' + (a.do === 'end' ? asker + ' wants to end this game' : asker + ' wants to remove ' + face(eng, a.who)) + '</h2><p class="ctext">The game is paused. Decide here or on ' + (S.host ? esc(eng.name(S.host)) + '’s' : 'the host’s') + ' phone.</p>' + btn('a-no', a.do === 'end' ? 'Keep playing' : 'No', '', 'data-first') + btn('a-yes', a.do === 'end' ? 'End the game' : 'Remove them', 'red') + '</div>'; }
     else if (page) { const [t, b] = PAGES[page](); h = '<div class="dialog" data-page="' + page + '"><h2>' + t + '</h2>' + b + '</div>'; }
@@ -145,6 +163,13 @@ async function session(app, fb, again) {
   function press(id) {
     if (closed) return; FX.unlockSound(); FX.sound(/-no$|back|close/.test(id) ? 'back' : 'ok');
     const [a, b] = [id.slice(0, 2), id.slice(2)];
+    if (id === 'plan') { ed = PLAN.make(S.plan ? S.plan.list.filter(x => !x.done).map(x => x.g) : PLAN.load()); return open('plan'); }
+    if (id.startsWith('pl:')) {
+      if (id === 'pl:go') { const l = PLAN.ids(ed); if (!played().length) PLAN.save(l); tv({ do: 'plan', list: l }); nav.focus('main', null); return close(); }
+      if (id === 'pl:back') return close();
+      if (id === 'pl:off') return sure('Switch to free play?', 'The line-up goes away and anyone can pick any game. Stars are kept.', 'Free play', () => { close(); tv({ do: 'unplan' }); });
+      return PLAN.slide(menuEl, () => { nav.focus('menu-plan', PLAN.act(ed, id, played().length)); eng.dirty = true; eng.flush(); });
+    }
     if (a === 'r-') { io.setOpt('review', b); eng.dirty = true; eng.flush(); }
     else if (a === 'g-') tv({ do: 'start', game: b });
     else if (id === 'options') open('options'); else if (id === 'menu') open('main');
@@ -168,7 +193,7 @@ async function session(app, fb, again) {
     applyLook(); eng.rescale(); FX.sound('ok'); last = ''; eng.dirty = true; eng.flush();
   }
   let optFrom = null;
-  function back() { if (closed || S.mid) return; if (S.ask) { if (S.ask) tv({ do: 'answer', yes: false }); return; } if (page === 'confirm') { const f = confirm && confirm.from; confirm = null; if (f && f !== 'confirm') open(f); else close(); } else if (page === 'main' || (page === 'options' && !S.game && optFrom === 'lobby')) close(); else if (page === 'player') open('players'); else if (page) open('main'); else open('main'); }
+  function back() { if (closed || S.mid) return; if (S.ask) { if (S.ask) tv({ do: 'answer', yes: false }); return; } if (page === 'confirm') { const f = confirm && confirm.from; confirm = null; if (f && f !== 'confirm') open(f); else close(); } else if (page === 'main' || page === 'plan' || (page === 'options' && !S.game && optFrom === 'lobby')) close(); else if (page === 'player') open('players'); else if (page) open('main'); else open('main'); }
   const nav = createNav({ layer: () => S.mid || closed ? null : menuEl.firstChild ? menuEl : main, press: id => { if (id === 'options') optFrom = 'lobby'; if (id === 'm-options') optFrom = null; press(id); }, adjust, back: () => { if (page || S.ask) FX.sound('back'); back(); }, menu: () => { if (closed || S.mid || S.ask) return; FX.sound('ok'); if (page) close(); else open('main'); }, moved: () => FX.sound('move') });
 
   /* ----- drawing ----- */
@@ -191,7 +216,7 @@ async function session(app, fb, again) {
   function countUp() {
     main.querySelectorAll('[data-p]').forEach(el => {
       const to = +el.textContent, id = el.dataset.p, from = el.dataset.from ? +el.dataset.from : pts[id] || 0; pts[id] = to; if (from === to) return;
-      const wait = S.phase === 'reveal' || S.phase === 'answer' || S.phase === 'solved' ? 1300 : S.phase === 'board' ? 700 : 500, t0 = performance.now() + wait; el.textContent = from;
+      const wait = S.phase === 'reveal' || S.phase === 'answer' || S.phase === 'solved' ? 1300 : S.phase === 'board' || S.phase === 'stand' ? 700 : 500, t0 = performance.now() + wait; el.textContent = from;
       const go = t => { if (!el.isConnected) return; const x = Math.max(0, Math.min(1, (t - t0) / 700)); el.textContent = Math.round(from + (to - from) * (1 - (1 - x) ** 3)); if (x < 1) requestAnimationFrame(go); else el.animate([{ transform: 'scale(1.5)' }, { transform: 'none' }], 260); };
       requestAnimationFrame(go);
     });
@@ -211,6 +236,8 @@ async function session(app, fb, again) {
     const G = S.game && eng.games[S.game]; let h;
     if (S.phase === 'lobby') h = lobby();
     else if (S.phase === 'crown') h = results(true);
+    else if (S.phase === 'stand') h = board();
+    else if (S.phase === 'intro' && S.tie) h = '<div class="intro"><div class="ic">⚔️</div><h1>Sudden death!</h1><ol><li>' + S.tie.map(id => face(eng, id)).join(' ') + '</li><li>All level on ' + (S.stars[S.tie[0]] || 0) + ' ★. One last Countdown decides the night.</li></ol></div><div class="acts">' + btn('go', 'Start now', '', 'data-first') + '</div>';
     else if (S.phase === 'intro') { const how = S.g.ps.length === 2 && G.how2 ? G.how2 : G.how; h = '<div class="intro"><div class="ic">' + G.icon + '</div><h1>' + esc(title(G)) + '</h1><ol>' + how.map(x => '<li>' + esc(x) + '</li>').join('') + '</ol></div><div class="acts">' + btn('go', 'Start now', '', 'data-first') + '</div>'; }
     else if (S.phase === 'over') h = results();
     else if (S.phase === 'board') h = board();
@@ -219,8 +246,8 @@ async function session(app, fb, again) {
     if (lastK !== S.k) { // a new screen
       if (S.phase === 'intro' && lastK !== -1) wipe(G.icon);
       if (S.phase === 'intro' || S.phase === 'lobby') pts = {};
-      const wasRev = main.classList.contains('review'); lastK = S.k; last = h; main.innerHTML = h; main.className = 'enter p-' + S.phase + ' g-' + (S.game || 'none') + (rev ? ' review' + (wasRev ? ' still' : '') : ''); shrink(); countUp(); if (S.phase === 'board') settle(); if (rev && !wasRev) nav.focus('main', 'r-' + opts.review);
-      if (S.phase === 'over' || S.phase === 'crown' || S.phase === 'intro') nav.focus('main', 'go'); else if (S.phase === 'lobby') nav.focus('main', null);
+      const wasRev = main.classList.contains('review'); lastK = S.k; last = h; main.innerHTML = h; main.className = 'enter p-' + S.phase + ' g-' + (S.game || 'none') + (rev ? ' review' + (wasRev ? ' still' : '') : ''); shrink(); countUp(); if (S.phase === 'board' || S.phase === 'stand') settle(); if (rev && !wasRev) nav.focus('main', 'r-' + opts.review);
+      if (S.phase === 'over' || S.phase === 'stand' || S.phase === 'crown' || S.phase === 'intro') nav.focus('main', 'go'); else if (S.phase === 'lobby') nav.focus('main', null);
       const ball = main.querySelector('.ball'); if (ball) { const to = ball.style.bottom; if (ballAt) { ball.style.bottom = ballAt; ball.getBoundingClientRect(); ball.style.bottom = to; } ballAt = to; } else ballAt = '';
     } else if (h !== last) { last = h; const t = main.cloneNode(false); t.innerHTML = h; morph(main, t); shrink(); }
     const away = eng.ids().filter(id => S.away[id]);

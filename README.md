@@ -24,6 +24,7 @@ Paste `firestore.rules` into Firebase console > Firestore Database > Rules, then
 - **Options** (TV only): New Year's or anytime mode, game length, time to answer, who picks games, colors, text size, animations, music and sound volume.
 - **The host** is the first person to join. Their **⋯** button has the TV's controls: pause, skip, end, options, players, reset and close the room. Only the New Year's mode is left to the TV. If the host leaves, the next person takes over; the host or the TV can also hand it on.
 - **Reviews**: after each review but the last, an animated leaderboard shows the scores (not in Buzz In!, which has scores on its question board). The host's phone and the TV have a Normal / Fast switch (Review speed) during every review.
+- **A planned game night:** on the TV's start screen (or in the lobby), *Plan a game night* sets which games are played and in what order. It's saved on that device. Standings show after every game, games not yet played can still be changed, and the champion is crowned after the last one. A tie for first goes to a sudden-death Countdown between the tied players.
 - **Buzz In!** scoring: questions are worth 100 to 400. Typing the answer doubles it; a wrong answer costs the question's value. Tapping the buzzer before it opens locks it for 0.25 seconds, and every tap while it's locked starts that again. Typed answers forgive capitals, accents, small typos and spelled-out numbers. Like every game, only your place at the end earns stars.
 - Other phones can leave, or ask the host to end the game or remove someone.
 - The TV shows who has locked in, and who has dropped out (locked their phone, switched apps, lost connection or left).
@@ -33,4 +34,4 @@ Paste `firestore.rules` into Firebase console > Firestore Database > Rules, then
 
 ## Code
 
-`js/engine.js` runs the night (players, phases, timers, scores) and has no page code. Each file in `js/games/` is one game: its rules, its TV screens and its phone screens. Questions are in `js/content/`. `js/host.js` is the TV, `js/phone.js` a phone, `js/fb.js` Firebase, `js/mockfb.js` demo mode. Tests play every game with pretend players: `npm test`.
+`js/engine.js` runs the night (players, phases, timers, scores) and has no page code. Each file in `js/games/` is one game: its rules, its TV screens and its phone screens. Questions are in `js/content/`. `js/host.js` is the TV, `js/plan.js` the game night planner, `js/phone.js` a phone, `js/fb.js` Firebase, `js/mockfb.js` demo mode. Tests play every game with pretend players: `npm test`.
