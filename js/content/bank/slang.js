@@ -88,4 +88,62 @@ Which color “flag” is something odd but harmless about a date?|Beige|Red|Gre
 Finish the 2024 catchphrase: “Very demure, very…”|Mindful|Stylish|Humble|Quiet
 What does “cheugy” mean?|Out of style|Too expensive|Hard to chew|Very friendly|Outdated;Uncool;Not trendy;Old;Out of date;Lame;Off trend;Basic
 What do you call posting just your date’s hand, not their face?|Soft launch|Beta test|Sneak peek|Half swipe|A soft launch;Soft launching
-What is a “finsta”?|Fake Instagram|Instant fish|Finished homework|Financial stability|Secret Instagram;Private Instagram;Second Instagram;Fake Insta;Private Insta;A second Instagram;Secret Insta`;
+What is a “finsta”?|Fake Instagram|Instant fish|Finished homework|Financial stability|Secret Instagram;Private Instagram;Second Instagram;Fake Insta;Private Insta;A second Instagram;Secret Insta
+
+# Boomer Slang ☮️
+What does “groovy” mean?|Cool|Bumpy|Boring|Late|Great;Awesome;Excellent;Good;Hip;Neat;Really good
+If someone is a “square,” what are they?|Uncool|Strong|Rich|Tall|Boring;Not cool;Old-fashioned;Conventional;A nerd;Nerd
+Finish the hippie motto: “Make love, not…”|War|Money|Waves|Dinner
+Finish the phrase for something amazing: “Far…”|Out|Away|Side|Fetched|Far out
+What does “bummer” mean?|Bad news|Big party|Lazy person|New car|Too bad;Disappointment;Disappointing;That’s too bad;A disappointment;Something bad;A letdown;Letdown
+What do you call the front passenger seat when you want to ride there?|Shotgun|Captain|Copilot|Dibs|Riding shotgun
+
+Who are “the fuzz”?|The police|The neighbors|The teachers|The barbers|Police;Cops;The cops;Police officers;Policemen
+What is your “pad”?|Home|Pillow|Notebook|Lunch|House;Apartment;Your home;Your house;Your apartment;My place;Your place;Place
+If you “dig” something, how do you feel about it?|You like it|You’re scared of it|You’re tired of it|You’re confused by it|Like it;Love it;I like it;You love it;Enjoy it;You enjoy it
+What are “threads”?|Clothes|Rumors|Friends|Wrinkles|Clothing;Your clothes;Outfit;An outfit
+What was the “boob tube”?|Television|Radio|Vacuum cleaner|Toothpaste|TV;The TV;The television;TV set;A television
+When someone says “let’s split,” what do they want to do?|Leave|Share dessert|Fight|Dance|Go;Get going;Take off;Let’s go;Get out of here
+
+Finish the line: “Never trust anyone over…”|30|21|40|65
+What does it mean to “lay rubber”?|Peel out in a car|Fix a flat tire|Play dodgeball|Wear new boots|Peel out;Burn rubber;Squeal the tires;Squeal your tires;Spin the tires;Spin your tires;Burnout;Do a burnout
+If someone is “foxy,” what are they?|Attractive|Hungry|Redheaded|Dishonest|Good-looking;Good looking;Pretty;Sexy;Hot;Beautiful;Cute;Handsome
+If you’ve got it “made in the…,” life is easy. Made in the what?|Shade|Sun|Kitchen|Garage|The shade
+In CB radio talk, what does “10-4” mean?|Message received|Time for lunch|Police ahead|Turn around|Okay;OK;Got it;Understood;I understand;Yes;Roger;I hear you;Copy;Copy that;Acknowledged
+What did “bread” mean to a hippie?|Money|Music|Trouble|Hair|Cash;Dough
+
+Which TV comedy show made “Sock it to me!” a catchphrase?|Laugh-In|Hee Haw|Bewitched|Get Smart|Rowan & Martin’s Laugh-In;Rowan and Martin’s Laugh-In;Laugh In;Rowan and Martin
+Finish Timothy Leary’s 1960s slogan: “Turn on, tune in, …”|Drop out|Hang on|Chill out|Move in
+Which San Francisco neighborhood was the center of the 1967 Summer of Love?|Haight-Ashbury|Chinatown|Nob Hill|Fisherman’s Wharf|Haight Ashbury;The Haight;Haight
+What does “the skinny” mean, as in “give me the skinny”?|Inside information|Last slice|Short version of a menu|Cheapest price|Information;The information;Info;The truth;The facts;Facts;Details;The details;Inside info;Gossip;The scoop;Inside scoop
+What are “peepers”?|Eyes|Shoes|Teeth|Neighbors|Your eyes;Eyeballs
+Finish the cartoon slogan from the late ’60s: “Keep on…”|Truckin’|Dancin’|Smilin’|Rockin’|Trucking
+
+# Gen Alpha Slang 🚽
+Finish the name of the YouTube series: “Skibidi…”|Toilet|Bathtub|Blender|Taxi|Skibidi toilet
+Which two numbers do kids shout while moving their hands up and down?|6-7|4-5|8-9|1-2|Six seven;6 7;67;Sixty-seven;Six and seven;6 and 7
+Which U.S. state’s name means “weird” to Gen Alpha?|Ohio|Idaho|Texas|Florida
+In a game, what does it mean to “take the L”?|Lose|Laugh|Leave|Lead|You lost;Losing;Lost;Take the loss;Loss;Accept losing
+What are you doing if you’re “yapping”?|Talking too much|Napping|Eating too fast|Running late|Talking;Talking a lot;Chatting;Babbling;Rambling
+Which Greek letter means a cool lone wolf who follows their own rules?|Sigma|Delta|Omega|Gamma
+
+What do you lose “points” of when you do something embarrassing?|Aura|Karma|Style|Cookie|Aura points
+Finish the phrase: “Let him…,” meaning let him do his thing.|Cook|Sleep|Drive|Swim|Let him cook
+What do you call someone who acts like a background character in a video game?|NPC|DLC|CPU|VIP|An NPC;Non-player character;Non playable character;Nonplayer character
+What does it mean to “crash out”?|Lose your temper|Win a race|Sleep all day|Spend too much|Freak out;Go crazy;Melt down;Have a meltdown;Get really mad;Blow up;Meltdown;Lose it;Get mad;Lose control
+What does Gen Alpha call an older guy, whether or not they’re related?|Unc|Gramps|Chief|Coach|Uncle
+What are you doing if you’re “glazing” someone?|Praising them too much|Ignoring them|Copying them|Following them|Overpraising;Complimenting too much;Flattering them;Praising;Sucking up;Praising them;Flattery;Flattering;Complimenting them;Overpraising them
+
+What gets stolen when you pay the “Fanum tax”?|Food|Shoes|Homework|Phone charger|Your food;Some of your food;Snacks;Lunch;A bite of your food
+What are kids trying to improve by “mewing”?|Jawline|Singing|Balance|Handwriting|Their jawline;Jaw;Their jaw;Face;Face shape
+Which football-inspired dance do kids do after scoring?|The Griddy|The Macarena|The Hustle|The Robot|Griddy
+What was Oxford’s 2024 Word of the Year, for too much silly online content?|Brain rot|Doomscroll|Clickbait|Screen glaze|Brainrot
+Which purple McDonald’s character had a shake that became a 2023 TikTok joke?|Grimace|Hamburglar|Birdie|Mayor McCheese|The Grimace
+Streamers ask “Chat, is this…?” Is this what?|Real|Live|Mine|Lunch|Chat is this real
+
+In the “Skibidi” videos, what do the good guys have instead of regular heads?|Cameras|Buckets|Plungers|Pumpkins|Camera;Cameras and speakers;Security cameras;Speakers and cameras
+In Italian brainrot, which animal is Tralalero Tralala, who wears sneakers?|Shark|Crocodile|Elephant|Monkey|A shark
+In Italian brainrot, what does Ballerina Cappuccina have for a head?|Coffee cup|Pizza|Meatball|Disco ball|Cappuccino;A cappuccino;Cup of coffee;A coffee cup;Coffee mug;Cappuccino cup;Coffee;A cup;Mug
+Which rapper’s song “Doot Doot” got kids shouting two numbers?|Skrilla|Lil Baby|Yeat|21 Savage
+Which basketball star’s height helped turn two numbers into a joke kids shout?|LaMelo Ball|Stephen Curry|Victor Wembanyama|Chris Paul|Lamelo;Ball
+Finish the 2024 joke: “Imagine if… got a low taper fade.” Which gamer was it?|Ninja|MrBeast|PewDiePie|Markiplier|Tyler Blevins`;

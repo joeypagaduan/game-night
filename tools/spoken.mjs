@@ -25,6 +25,7 @@ export const SPECIAL = {
 };
 /** Names and words the voice gets wrong, respelled the way they sound. */
 export const SOUNDS = {
+  'Skibidi': 'Skibbiddy', 'Cappuccina': 'Cah poo cheena', '10-4': 'ten four', 'CB radio': 'C B radio', 'late ’60s': 'late 60s', 'Let him…': 'Let him blank', 'Imagine if…': 'Imagine if blank',
   'cheugy': 'chooghee', 'da bomb': 'duh bomb',
   'Khalifa': 'Kaleefa', 'DiMaggio': 'Dimajjio', 'supercalifragilisticexpialidocious': 'super calla fragilistic expi alidocious', '8:00': 'eight o\'clock', 'noisemaker': 'noise maker',
   'Pokémon': 'Pohkaymon', 'Remy': 'Remmy', 'Hasta la vista': 'Ahsta la veesta', 'Sachertorte': 'Zocker torta', 'Kelce': 'Kelsey', 'Carpe diem': 'Carpay deeum', 'Bluey': 'Blooey', 'Volare': 'Vo lah ray',
@@ -35,7 +36,7 @@ export const SOUNDS = {
 };
 /** Words with two pronunciations, where the voice picks the wrong one. */
 const LIVE = /^(In which country does Punch|SpongeBob lives|Which detective lives|Which bear loves|In which period did|Which cartoon family|In which town do)/, USE = /^(Which calendar do|What did the first Times|How many time zones does the main|Which alias does|What does a sailboat|What process do|What sense do)/;
-const DECADES = { 80: 'eighties', 90: 'nineties', 1630: 'sixteen thirties', 1830: 'eighteen thirties', 1860: 'eighteen sixties' };
+const DECADES = { 60: 'sixties', 1960: 'nineteen sixties', 80: 'eighties', 90: 'nineties', 1630: 'sixteen thirties', 1830: 'eighteen thirties', 1860: 'eighteen sixties' };
 export function spoken(q) {
   if (SPECIAL[q]) return SPECIAL[q].replace(/’/g, "'");
   if (LIVE.test(q)) q = q.replace(/\blives\b/, 'livz').replace(/\blive\b/, 'liv'); if (USE.test(q)) q = q.replace(/\buse\b/, 'yooz');
