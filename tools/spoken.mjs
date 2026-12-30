@@ -1,6 +1,8 @@
 // How a question is read aloud, where that isn't how it's written. Used by voice.mjs, which makes the clips in voice/.
 /** Questions that need their own wording: reading them as written would sound wrong or give the answer away. */
 export const SPECIAL = {
+  'Which emoji does Gen Z use to say “that’s so funny I’m dead”?': 'Which emoji does Gen Z yooz to say, that is so funny, I\'m dead?', 'Finish the Valley Girl line: “Gag me with a…”': 'Finish the Valley Girl line: Gag me with uh', 'Finish the insult from “Heathers”: “What’s your…, Heather?”': 'Finish the insult from Heathers: What\'s your blank, Heather?',
+  'What does TL;DR stand for?': 'What does T L D R stand for?', 'What does “fr fr” stand for?': 'What does F R, F R stand for?', 'On which day of the week do people post old photos with #TBT?': 'On which day of the week do people post old photos with hashtag T B T?',
   'What is the symbol “&” called?': 'What is this symbol called?',
   'Which scientist had wild white hair and wrote E = mc²?': 'Which scientist had wild white hair, and wrote E equals M C squared?',
   'What is H₂O better known as?': 'What is H two O better known as?',
@@ -23,6 +25,7 @@ export const SPECIAL = {
 };
 /** Names and words the voice gets wrong, respelled the way they sound. */
 export const SOUNDS = {
+  'cheugy': 'chooghee', 'da bomb': 'duh bomb',
   'Khalifa': 'Kaleefa', 'DiMaggio': 'Dimajjio', 'supercalifragilisticexpialidocious': 'super calla fragilistic expi alidocious', '8:00': 'eight o\'clock', 'noisemaker': 'noise maker',
   'Pokémon': 'Pohkaymon', 'Remy': 'Remmy', 'Hasta la vista': 'Ahsta la veesta', 'Sachertorte': 'Zocker torta', 'Kelce': 'Kelsey', 'Carpe diem': 'Carpay deeum', 'Bluey': 'Blooey', 'Volare': 'Vo lah ray',
   'Elisha': 'E lye sha', 'Daenerys': 'Duh nair iss', 'Alysa Liu': 'A leesa Loo', 'Johannes Høsflot Klæbo': 'Yohaness Hoose flot Klaybo', 'Nowruz': 'Nohrooz', 'Songkran': 'Song krahn', 'kinara': 'kee nahra',
@@ -43,6 +46,6 @@ export function spoken(q) {
     .replace(/\b(\d+)s\b/g, (m, n) => DECADES[n] || m).replace(/\bNo\. (\d)/g, 'number $1')
     .replace(/\b(Montezuma|Elizabeth) II\b/g, '$1 the Second').replace(/\bHenry VIII\b/, 'Henry the Eighth').replace(/\b(War|Artemis) II\b/g, '$1 Two').replace(/\bAuto VI\b/, 'Auto Six')
     .replace(/\bU\.S\./g, 'U S').replace(/\bE\.T\./g, 'E T').replace(/\bJ\.R\./g, 'J R').replace(/\bWile E\./g, 'Wile E').replace(/\bT\. rex/g, 'T Rex')
-    .replace(/\b(BYOB|VHS|CPU|LOL|BRB|DM|GPS|RSVP|IP|BMW|BTS|MVP|CEO|TV|UK|BC)\b/g, m => [...m].join(' '))
+    .replace(/\b(SMH|ICYMI|TBT|IJBOL|BFF|BYOB|VHS|CPU|LOL|BRB|DM|GPS|RSVP|IP|BMW|BTS|MVP|CEO|TV|UK|BC)\b/g, m => [...m].join(' '))
     .replace(/[“”]/g, '').replace(/’/g, "'").replace(/ {2,}/g, ' ').trim();
 }

@@ -7,9 +7,10 @@ import a from './bank/a.js';
 import b from './bank/b.js';
 import c from './bank/c.js';
 import d from './bank/d.js';
+import slang from './bank/slang.js';
 /** Splits a bank file into { name, icon, levels: [[{ q, a, w, alt }]] }. */
 export const parse = text => text.trim().split(/^# /m).filter(Boolean).map(t => {
   const [head, ...rest] = t.trim().split('\n'), m = head.match(/^(.*?)(?: (\P{ASCII}+))?$/u);
   return { name: m[1], icon: m[2] || '', levels: rest.join('\n').trim().split(/\n\s*\n/).map(l => l.trim().split('\n').map(x => { const [q, a, w1, w2, w3, alt] = x.split('|'); return { q, a, w: [w1, w2, w3], alt: alt ? alt.split(';') : [] }; })) };
 });
-export const TOPICS = [classic, a, b, c, d].flatMap(parse);
+export const TOPICS = [classic, a, b, c, d, slang].flatMap(parse);
