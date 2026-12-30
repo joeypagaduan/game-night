@@ -11,11 +11,11 @@ import * as FX from './fx.js';
 const KEY = 'gn_host2', OPT_KEY = 'gn_opts', qs = new URLSearchParams(location.search), USED_KEY = qs.has('demo') ? 'gn_used_demo' : 'gn_used'; // USED_KEY: which questions this TV has asked, so they don't come back soon
 const logo = (t, d) => [...t].map((ch, i) => ch === ' ' ? ' ' : '<span style="--i:' + (i + (d || 0)) + '">' + ch + '</span>').join('');
 
-const opts = { len: 1, pace: 1, pick: 'all', cats: 'all', review: 'normal', theme: 'midnight', text: 'normal', motion: 'full', music: 2, sfx: 2 };
+const opts = { len: 1, pace: 1, pick: 'all', cats: 'all', review: 'normal', theme: 'midnight', text: 'normal', motion: 'full', music: 2, voice: 2, sfx: 2 };
 try { const o = JSON.parse(localStorage.getItem(OPT_KEY)) || {}; OPTS.forEach(d => { if (d.id in opts && d.v.some(v => v[0] === o[d.id])) opts[d.id] = o[d.id]; }); } catch (e) {}
 function applyLook() {
   document.body.dataset.theme = opts.theme; document.body.classList.toggle('calm', opts.motion === 'calm'); document.body.classList.toggle('large', opts.text === 'large');
-  FX.setVolumes(opts.sfx, opts.music); try { localStorage.setItem(OPT_KEY, JSON.stringify(opts)); } catch (e) {}
+  FX.setVolumes(opts.sfx, opts.music, opts.voice); try { localStorage.setItem(OPT_KEY, JSON.stringify(opts)); } catch (e) {}
 }
 
 /** The title sequence, about 5 seconds. A click or key skips it. */
@@ -87,7 +87,8 @@ async function session(app, fb, again) {
     },
     setOpt: (id, v) => { const o = OPTS.find(x => x.id === id); if (o && !o.tv && o.v.some(x => x[0] === v)) { opts[id] = v; applyLook(); FX.sound('ok'); last = ''; eng.rescale(); eng.dirty = true; if (id === 'review' && eng.isReview()) nav.focus('main', 'r-' + v); } }, exit: () => exit(),
     sfx: (n, opt) => { FX.sound(n, opt); if (n === 'reveal' && !opt) setTimeout(() => { const w = Object.keys((S.g || {}).win || {}).length, all = S.g && S.game !== 'quiz' && w >= eng.ps().length - (S.game === 'know' ? 1 : 0); FX.cannons(70 + 30 * Math.min(w, 5)); if (all && w > 1) FX.fireworksShow(3); }, 800); if (n === 'strike') main.animate([0, -22, 18, -12, 7, 0].map(x => ({ transform: 'translateX(' + x + 'px)' })), 420); if (n === 'fanfare') { FX.confetti(480, 420); FX.confetti(1440, 420); if (S.phase === 'crown') { FX.fireworksShow(34); FX.cannons(200); [2500, 5000, 8000].forEach(x => setTimeout(() => { if (S.phase === 'crown') FX.cannons(110); }, x)); } } if (n === 'medal') setTimeout(() => FX.cannons(80), 450); if (n === 'trophy') setTimeout(() => FX.confetti(960, 330, 40), 450); if (n === 'verdict') setTimeout(() => main.animate([0, -20, 16, -10, 6, 0].map(x => ({ transform: 'translateX(' + x + 'px)' })), 380), 600); if (n === 'yay') { FX.confetti(960, 380, 60); FX.cannons(90); } if (n === 'midnight') { FX.fireworksShow(50); FX.confetti(960, 300, 260); } },
-    draw: () => { if (mounted) draw(); }
+    say: (id, k, started) => FX.voicePlay(id, k, started), soon: ids => FX.voiceSoon(ids),
+    draw: () => { if (mounted) { FX.voiceSync(S.k, !!S.frozen); draw(); } }
   };
   const eng = new Engine(GAMES, io, saved && saved.S), S = eng.S;
   if (!saved) S.nye = eve || d.getMonth() === 11 || (d.getMonth() === 0 && d.getDate() < 4);
@@ -164,7 +165,7 @@ async function session(app, fb, again) {
   const tv = m => { eng.cmd({ ...m, k: S.k }, 'tv'); eng.flush(); };
   async function exit() {
     if (closed) return;
-    closed = true; clearInterval(iv); page = null; FX.setMusic(null);
+    closed = true; clearInterval(iv); page = null; FX.voiceStop(); FX.setMusic(null);
     try { localStorage.removeItem(KEY); } catch (e) {}
     menuEl.className = 'menu on'; menuEl.innerHTML = '<div class="dialog"><h2>Thanks for playing!</h2></div>';
     await Promise.race([fb.setRoom(code, { closed: true, theme: opts.theme, players: eng.ids().map(id => ({ id, name: S.players[id].name, emoji: S.players[id].emoji, stars: S.stars[id] || 0 })) }).catch(fail), new Promise(r => setTimeout(r, 5000))]);
@@ -275,7 +276,7 @@ async function session(app, fb, again) {
   function frame() {
     if (!stage.isConnected) return; requestAnimationFrame(frame);
     const G = S.game && eng.games[S.game], t = S.frozen || now(), left = Math.max(0, Math.ceil((S.endsAt - t) / 1000));
-    const txt = !S.endsAt || S.early || S.phase === 'crown' || (S.game === 'countdown' && S.phase === 'run') ? '' : left > 99 ? Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0') : String(left);
+    const txt = !S.endsAt || S.early || S.phase === 'read' || S.phase === 'crown' || (S.game === 'countdown' && S.phase === 'run') ? '' : left > 99 ? Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0') : String(left);
     if (timer.textContent !== txt) { timer.textContent = txt; const hot = left <= 5 && playing() && eng.waiting(); timer.classList.toggle('hot', !!hot); if (hot && left && !S.frozen) { FX.sound('tick'); timer.animate([{ transform: 'scale(1.35)' }, { transform: 'none' }], 300); } }
     if (G && G.frame && !S.frozen) G.frame(eng, main);
     const m = main.querySelector('[data-mid]');
@@ -290,5 +291,5 @@ async function session(app, fb, again) {
   app.querySelector('[data-bar=full]').onclick = () => { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => {}); };
   let idle; const move = () => { document.body.classList.add('awake'); clearTimeout(idle); idle = setTimeout(() => document.body.classList.remove('awake'), 3000); }; addEventListener('pointermove', move); addEventListener('pointerdown', move);
   if (qs.has('demo')) window.__eng = eng;
-  return () => { closed = true; clearInterval(iv); un(); nav.stop(); FX.setMusic(null); removeEventListener('resize', fit); removeEventListener('pointermove', move); removeEventListener('pointerdown', move); };
+  return () => { closed = true; clearInterval(iv); un(); nav.stop(); FX.voiceStop(); FX.setMusic(null); removeEventListener('resize', fit); removeEventListener('pointermove', move); removeEventListener('pointerdown', move); };
 }

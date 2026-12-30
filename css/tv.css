@@ -141,7 +141,7 @@ body.large .stage { font-size: 42px; } body.large .stage .big h2 { font-size: 92
 .pc.none { background: none; border: 5px dashed #46508c; } .pc.none > i { color: #6b76b8; font-family: 'Lilita One', sans-serif; } .pc.new { outline: 6px solid var(--gold); } .enter .pc.new { animation: boing .7s backwards; } .p-drafted.enter .pc { animation: flip .5s calc(var(--i) * .09s) cubic-bezier(.2,.9,.3,1.15) backwards; }
 .stage main.p-draft.enter > .pool, .stage main.p-drafted.enter > .pool { animation: none; } .p-intro.enter li:nth-child(4) { animation-delay: 2.7s; }
 .pool { display: flex; flex-wrap: wrap; justify-content: center; } .pc { width: 405px; } .pool.many .pc { width: 268px; }
-.dialog[data-page=options] { gap: 9px; padding: 20px 50px; } .optlist { gap: 6px; } .optlist h3 { margin: 3px 0 0; font-size: 23px; line-height: 1.2; } .orow { padding: 5px 24px; font-size: 28px; }
+.dialog[data-page=options] { gap: 14px; padding: 14px 50px 20px; max-height: 1000px; } .optlist { gap: 5px; } .optlist h3 { margin: 3px 0 0; font-size: 23px; line-height: 1.2; } .orow { padding: 3px 24px; font-size: 27px; }
 
 /* ---------- more games: four to a row in the lobby, two in the planner ---------- */
 .tiles.four { grid-template-columns: repeat(4, 1fr); gap: 12px; } .tiles.four button { padding: 12px 14px; column-gap: 12px; min-height: 92px; } .tiles.four i { font-size: 44px; grid-row: auto; } .tiles.four b { font-size: 26px; align-self: center; } .tiles.four small { display: none; }

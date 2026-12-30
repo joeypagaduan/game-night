@@ -1,12 +1,13 @@
 // The night, run by the TV: who's here, which game and phase we're in, timers, scores. No page code, so tests can run it.
-// A game is { id, name, icon, blurb, how[], start(c), next(c, why), wait(c), view(c), input?(c,pid,v), tick?(c), shift?(g,ms), tv(c), phone(p), bind?(el,p), pkey?(p) }
+// A game is { id, name, icon, blurb, how[], start(c), next(c, why), wait(c), view(c), input?(c,pid,v), tick?(c), heard?(c,ms), shift?(g,ms), tv(c), phone(p), bind?(el,p), pkey?(p) }
 export const GRACE = 2500; // after a phase's time is up, how long to wait for the phones' last answers
 export const COLORS = ['#ff6b5e', '#2fd0b5', '#ffc93c', '#5aa9ff', '#ff8fd0', '#9be15d', '#ff9f43', '#b79cff', '#4de0ff', '#f7e08b', '#ff7a9a', '#8fd3a8'];
 
 /** What participation trophies are for. */
 const LINES = ['For outstanding vibes', 'For bravery under pressure', 'For excellent snack management', 'For keeping it interesting', 'For most dramatic reactions', 'For believing until the end', 'For being a very good sport', 'For confidence, if not accuracy', 'For showing up with style', 'For making the winners work for it', 'Most likely to want a rematch', 'For services to laughter'];
 
-const code = x => { let h = 5381; for (const ch of typeof x === 'string' ? x : x.q) h = (h * 33 ^ ch.codePointAt(0)) >>> 0; return h.toString(36); };
+/** A short id for a question. Also the name of its voice clip. */
+export const code = x => { let h = 5381; for (const ch of typeof x === 'string' ? x : x.q) h = (h * 33 ^ ch.codePointAt(0)) >>> 0; return h.toString(36); };
 
 export class Engine {
   constructor(games, io, saved) {
@@ -30,6 +31,18 @@ export class Engine {
   /** Now, or the moment the game was paused. */
   clock() { return this.S.frozen || this.now(); }
   name(id) { const p = this.S.players[id]; return p ? p.name : 'Someone'; }
+  /** Reads a question aloud on the TV, if the voice is on. The phase then waits, with no time limit, until the TV knows how long the clip has left to run
+      and calls the game's `heard(c, ms)`: ms is 0 if it couldn't be played. False: there's no voice, so carry on as usual. */
+  say(q) {
+    const S = this.S; if (!this.talks()) return false;
+    S.hush = this.clock() + 4000; S.dur = 0; S.endsAt = 0; this.dirty = true;
+    const k = S.k; this.io.say(code(q), k, ms => { if (!S.hush || S.k !== k) return false; this.heard(ms); this.flush(); return true; }); // false: too late, don't play it
+    return true;
+  }
+  talks() { return !!this.io.say && !!this.opt('voice', 0); }
+  heard(ms) { this.S.hush = 0; this.dirty = true; this.games[this.S.game].heard(this, ms ? ms + 200 : 0); }
+  /** Questions that may be read soon, so their clips are ready. */
+  soon(qs) { if (this.io.soon && this.talks()) this.io.soon(qs.map(code)); }
   rnd(n) { return Math.floor(this.rng() * n); }
   shuffle(a) { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = this.rnd(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; }
   /** n items not used before (by `key`). Once those run out, ones from longest ago. The TV remembers across nights, so what's kept is short: a code for each item, oldest first. */
@@ -39,7 +52,7 @@ export class Engine {
     const now = out.map(code); this.S.used[key] = used.filter(h => !now.includes(h)).concat(now); return out;
   }
   add(pid, pts) { this.g.pts[pid] = (this.g.pts[pid] || 0) + pts; }
-  go(phase, secs) { const S = this.S; S.phase = phase; S.k++; S.acts = {}; S.early = false; 
+  go(phase, secs) { const S = this.S; S.phase = phase; S.k++; S.acts = {}; S.early = false; S.hush = 0;
     const G = this.games[S.game], timed = G && !G.fixed && phase !== 'board' && phase !== 'intro' && phase !== 'over' && phase !== 'crown' && G.wait(this);
     S.secs = secs; S.dur = this.isReview() ? this.reviewMs() : Math.round(secs * 1000 * (this.io.speed || 1) * (timed ? this.opt('pace', 1) : 1)); S.endsAt = this.clock() + S.dur; this.dirty = true; this.sfx('phase'); }
   /* Reviews are the screens that show how everyone did. The host can switch them between normal and fast, even halfway through one. */
@@ -214,7 +227,7 @@ export class Engine {
     this.lobby(); this.tell('🛑', text);
   }
   startGame(id) { const S = this.S; S.note = null; S.game = id; S.plays++; S.result = null; S.miss = {}; S.g = { ps: this.ids(), pts: {} }; this.go('intro', 14); this.sfx('whoosh'); }
-  lobby() { const S = this.S; S.ask = null; S.tie = null; S.final = false; S.cer = null; S.why = S.why.mid ? { mid: true } : S.why.menu ? { menu: true } : {}; if (!S.why.mid && !S.why.menu) S.frozen = 0; S.game = null; S.g = null; S.phase = 'lobby'; S.k++; S.acts = {}; S.endsAt = 0; S.dur = 0; this.dirty = true; }
+  lobby() { const S = this.S; S.ask = null; S.tie = null; S.final = false; S.cer = null; S.why = S.why.mid ? { mid: true } : S.why.menu ? { menu: true } : {}; if (!S.why.mid && !S.why.menu) S.frozen = 0; S.game = null; S.g = null; S.phase = 'lobby'; S.k++; S.acts = {}; S.hush = 0; S.endsAt = 0; S.dur = 0; this.dirty = true; }
   advance(why) {
     const S = this.S;
     if (S.phase === 'crown') { const C = S.cer; if (C && why === 'skip' && C.n < C.rows.length) { S.endsAt = this.clock() + S.dur - C.rows[0].at; C.rolling = true; C.n = C.rows.length - 1; this.ceremony(); this.dirty = true; return; } if (S.final) S.plan = null; return this.lobby(); }
@@ -231,7 +244,7 @@ export class Engine {
     G.next(this, why);
   }
   /* ----- time ----- */
-  shift(ms) { const S = this.S; if (S.endsAt) S.endsAt += ms; if (S.full) S.full.at += ms; if (S.game && this.games[S.game].shift) this.games[S.game].shift(S.g, ms); }
+  shift(ms) { const S = this.S; if (S.endsAt) S.endsAt += ms; if (S.full) S.full.at += ms; if (S.hush) S.hush += ms; if (S.game && this.games[S.game].shift) this.games[S.game].shift(S.g, ms); }
   /** The game can be paused for several reasons at once; it runs again when none are left. */
   freeze(why) { const S = this.S; S.why[why] = true; if (!S.frozen) S.frozen = this.now(); this.dirty = true; }
   unfreeze(why) { const S = this.S; delete S.why[why]; this.dirty = true; if (!Object.keys(S.why).length) this.thaw(); }
@@ -247,6 +260,7 @@ export class Engine {
     if (now - S.hb > 20000) { S.hb = Math.round(now); this.dirty = true; } // lets phones notice if the TV goes away
     if (!S.frozen) {
       if (S.game && S.phase !== 'intro' && S.phase !== 'over' && this.games[S.game].tick) this.games[S.game].tick(this);
+      if (S.hush && now >= S.hush) this.heard(0); // the clip never started (no internet, or the TV was reloaded)
       if (S.endsAt && now >= S.endsAt + (S.early || !this.waiting() ? 0 : GRACE)) this.advance('time');
     }
     if (now - (S.savedAt || 0) > 2000 && this.io.save) { S.savedAt = now; this.io.save(S); } // so a reloaded TV knows how long it was away

@@ -135,14 +135,35 @@ export const SOUNDS = {
     r.chord(B, t1 + 24 * b, 1.8 * b, 0.05); r.chord(C, t1 + 26 * b, 1.7 * b, 0.05); r.chord([...F, N.F4], t1 + 28 * b, 3 * b, 0.06); r.crash(t1 + 28 * b, 0.14, 2);
   }
 };
+/* ----- the voice: recorded clips in voice/, one for each trivia question ----- */
+const clips = new Map(); let V = null, talk = null;
+const clip = id => { if (!clips.has(id)) { if (clips.size > 60) clips.delete(clips.keys().next().value); clips.set(id, fetch('voice/' + id + '.ogg').then(r => { if (!r.ok) throw new Error('No clip ' + id); return r.arrayBuffer(); }).then(b => A.decodeAudioData(b)).catch(e => { clips.delete(id); throw e; })); } return clips.get(id); };
+export function voiceSoon(ids) { if (A) ids.forEach(id => clip(id).catch(e => console.warn(e))); }
+/** Plays a clip. `k` says what it belongs to (see voiceSync). Calls started(ms left) as it starts, or started(0) if it can't be played. */
+export function voicePlay(id, k, started) {
+  voiceStop(); if (!soundReady()) return started(0);
+  const me = talk = { k, at: 0, held: false, src: null, started }, t0 = performance.now();
+  clip(id).then(buf => { me.buf = buf; setTimeout(() => { if (talk === me && !me.held) run(me); }, Math.max(0, 350 - (performance.now() - t0))); }).catch(e => { console.warn(e); if (talk === me) { talk = null; started(0); } }); // a moment for the screen to change first
+}
+function run(me) {
+  if (!me.buf || me.src) return; const s = me.src = A.createBufferSource(); s.buffer = me.buf; s.connect(V); s.onended = () => { if (talk === me && me.src === s) { talk = null; levels(); } };
+  if (me.started) { const f = me.started; me.started = null; if (!f(Math.round((me.buf.duration + Math.min(0.5, A.outputLatency || 0)) * 1000))) { talk = null; return; } }
+  me.t = A.currentTime; s.start(0, me.at); levels();
+}
+export function voiceStop() { const me = talk; talk = null; if (me && me.src) { try { me.src.stop(); } catch (e) {} } levels(); }
+/** Keeps the voice in step with the game: it stops when the game has moved on from `k`, and holds its place while the game is paused. */
+export function voiceSync(k, paused) {
+  const me = talk; if (!me) return; if (me.k !== k) return voiceStop(); if (paused === me.held) return; me.held = paused;
+  if (!paused) return run(me); if (me.src) { const s = me.src; me.src = null; me.at += A.currentTime - me.t; s.stop(); levels(); }
+}
 export const soundReady = () => !!A && A.state === 'running';
-let R = null, M = null, vol = { sfx: 2, music: 2 };
-const VOL = [0, 0.35, 0.9, 1.5], MVOL = [0, 0.16, 0.34, 0.6];
+let R = null, M = null, vol = { sfx: 2, music: 2, voice: 2 };
+const VOL = [0, 0.35, 0.9, 1.5], MVOL = [0, 0.16, 0.34, 0.6], VVOL = [0, 0.4, 0.85, 1.3];
 /** Volumes from 0 (off) to 3 (loud). */
-export function setVolumes(sfx, music) { vol = { sfx, music }; soundOn = sfx > 0; levels(); }
-function levels() { if (!A) return; R.out.gain.value = VOL[vol.sfx]; M.out.gain.setTargetAtTime(tune ? MVOL[vol.music] : 0, A.currentTime, 0.25); }
+export function setVolumes(sfx, music, voice) { vol = { sfx, music, voice }; soundOn = sfx > 0; levels(); }
+function levels() { if (!A) return; R.out.gain.value = VOL[vol.sfx]; V.gain.value = VVOL[vol.voice]; M.out.gain.setTargetAtTime(tune ? MVOL[vol.music] * (talk && talk.src ? 0.3 : 1) : 0, A.currentTime, 0.25); }
 /** Browsers only allow sound after a tap or click on the page. */
-export function unlockSound() { try { if (!A) { A = new (window.AudioContext || window.webkitAudioContext)(); R = rig(A); M = rig(A); levels(); } A.resume(); } catch (e) { A = null; } }
+export function unlockSound() { try { if (!A) { A = new (window.AudioContext || window.webkitAudioContext)(); R = rig(A); M = rig(A); V = A.createGain(); const lim = A.createDynamicsCompressor(); lim.threshold.value = -6; lim.ratio.value = 8; V.connect(lim).connect(A.destination); levels(); } A.resume(); } catch (e) { A = null; } }
 // One moment in a game can ask for several sounds. Play only the most important, and no small ones right on top of a big one.
 const RANK = { ding: 1, phase: 1, pop: 0, join: 2, drop: 2, ask: 5, board: 4, go: 3, buzz: 4, verdict: 5, drum: 5, trophy: 5, medal: 5, womp: 3, strike: 4, yay: 4, reveal: 5, whoosh: 5, open: 6, fanfare: 6, midnight: 9 };
 let next = null, quiet = 0, qRank = 0;

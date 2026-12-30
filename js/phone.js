@@ -182,7 +182,7 @@ export async function start(app, fb, code) {
   const hbt = setInterval(() => { if (document.visibilityState !== 'hidden') beat(false); }, 20000);
   const iv = setInterval(() => {
     if (!room || !room.players || room.closed) return; watchful(); if (note && Date.now() > noteT) note = null; veils();
-    const s = room.endsAt && room.phase !== 'crown' && room.phase !== 'over' && room.phase !== 'intro' ? Math.max(0, Math.ceil((room.endsAt - (room.frozen || now())) / 1000)) : 0, t = !s || left || (room.game === 'countdown') ? '' : s > 99 ? Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') : String(s);
+    const s = room.endsAt && room.phase !== 'crown' && room.phase !== 'over' && room.phase !== 'intro' && room.phase !== 'read' ? Math.max(0, Math.ceil((room.endsAt - (room.frozen || now())) / 1000)) : 0, t = !s || left || (room.game === 'countdown') ? '' : s > 99 ? Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') : String(s);
     if (timer.textContent !== t) { timer.textContent = t; timer.classList.toggle('hot', s <= 5); }
     if (auto && autoK === room.k && !room.frozen && now() >= room.endsAt) { const f = auto; auto = null; f(); }
   }, 150);

@@ -43,7 +43,7 @@ const wide = c => [3, 4, 6][c.opt('len', 1)]; // topics on the board
 function deal(c, names) {
   const nt = wide(c), n = Math.min(6, Math.max(nt, names.length)); names = names.length > n ? c.shuffle(names).slice(0, n) : names;
   c.g.grid = names.map((name, i) => { const t = TOPICS.find(x => x.name === name); return { name, icon: t.icon, qs: VALUES.map((v, r) => (i + r * nt) % names.length < nt ? c.pick('qa', t.levels[r], 1)[0] : null) }; });
-  c.g.chooser = c.shuffle(c.ps())[0]; pick(c);
+  c.g.chooser = c.shuffle(c.ps())[0]; c.soon(c.g.grid.flatMap(t => t.qs).filter(Boolean).map(x => x.q)); pick(c);
 }
 const cells = g => g.grid.flatMap((t, c) => t.qs.map((x, r) => x ? { c, r } : null)).filter(Boolean);
 function pick(c) {
@@ -54,7 +54,8 @@ function pick(c) {
 function open(c, again) { // `again`: after a wrong answer, when everyone has already read it
   // the buzzers unlock at the same moment on every phone, after a little time to read
   const g = c.g, sp = c.io.speed || 1, lead = again ? 1.5 : Math.min(5, Math.max(2.5, 1.2 + g.x.q.length * 0.04)), secs = (again ? 8 : 10) * c.opt('pace', 1);
-  g.by = null; g.buzz = {}; g.pass = {}; g.close = 0; g.live = false; g.open = c.clock() + lead * 1000 * sp; c.go('buzz', lead + secs);
+  g.by = null; g.buzz = {}; g.pass = {}; g.close = 0; g.live = false; g.open = c.clock() + lead * 1000 * sp; g.lead = [lead * 1000 * sp, secs * 1000 * sp]; c.go('buzz', lead + secs);
+  g.voiced = !again && c.say(g.x.q); if (g.voiced) g.open = 0; // read aloud: the buzzers stay shut until it's finished
 }
 function solve(c, by) { const g = c.g; g.win = by ? { [by]: g.gain } : {}; c.sfx('reveal', !by); c.go('solved', 4.5); }
 const fresh = c => c.ps().filter(id => !c.g.out.includes(id));
@@ -73,11 +74,14 @@ export default {
   input(c, pid, v) {
     const g = c.g; if (c.phase !== 'buzz' || !v || g.out.includes(pid) || g.buzz[pid]) return;
     if (v.pass) { g.pass[pid] = 1; c.dirty = true; return; }
+    if (!g.open) return; // still being read
     const now = c.now(); g.buzz[pid] = Math.min(Math.max(+v.t || now, g.open), Math.max(now, g.open)); if (!g.close) g.close = Math.max(now, g.open) + NET;
   },
+  /** The question is being read, and ends in `ms`. Every phone is told the moment its buzzer opens. */
+  heard(c, ms) { const g = c.g, S = c.S, lead = ms || g.lead[0]; g.voiced = !!ms; g.open = c.clock() + lead; S.dur = lead + g.lead[1]; S.endsAt = c.clock() + S.dur; },
   tick(c) {
     const g = c.g, now = c.now(); if (c.phase !== 'buzz') return;
-    if (!g.live && now >= g.open) { g.live = true; c.dirty = true; c.sfx('go'); }
+    if (!g.live && g.open && now >= g.open) { g.live = true; c.dirty = true; c.sfx('go'); }
     if (g.close) { if (now >= g.close) c.advance('buzz'); return; }
     if (Object.keys(g.pass).length && !fresh(c).some(id => !g.pass[id] && !c.S.away[id])) c.advance('pass');
   },
@@ -107,7 +111,7 @@ export default {
   view(c) {
     if (draft.on(c)) return draft.view(c);
     const g = c.g; if (c.phase === 'pick') return { pub: { chooser: g.chooser, board: g.grid.map(t => ({ name: t.name, icon: t.icon, open: t.qs.map(x => !!x) })) } };
-    const pub = { q: g.x.q, topic: g.topic, val: g.val, by: g.by, out: g.out, open: g.open }; if (c.phase === 'solved') { pub.a = g.x.a; pub.said = g.said; } if (c.phase === 'said') pub.said = g.tries[g.tries.length - 1].said;
+    const pub = { q: g.x.q, topic: g.topic, val: g.val, by: g.by, out: g.out, open: g.open || 9e15 }; if (c.phase === 'solved') { pub.a = g.x.a; pub.said = g.said; } if (c.phase === 'said') pub.said = g.tries[g.tries.length - 1].said;
     return { pub, priv: c.phase === 'mc' ? { [g.by]: { opts: g.opts } } : {} }; // the choices are only ever sent to the player who buzzed
   },
   tv(c) {
@@ -123,7 +127,7 @@ export default {
     const card = (ok, said, pts) => '<div class="qsaid ' + (ok ? 'yes' : 'no') + '"><p>' + who + (said ? g.typed ? ' typed' : ' said' : ' ran out of time') + '</p><h2>' + (said ? '“' + esc(said) + '”' : '…') + '</h2><b class="stamp">' + (ok ? '✓ Correct!' : '✗ Wrong!') + '</b><em>' + pts + '</em></div>';
     if (ph === 'said') return head + card(false, g.tries[g.tries.length - 1].said, '−' + g.val);
     if (ph === 'solved') return head + (g.win[g.by] ? card(true, g.said, '+' + g.gain) + (norm(g.said) === norm(g.x.a) ? '' : '<p class="note">The answer: ' + esc(g.x.a) + '</p>') : '<div class="qans"><small>The answer</small>' + esc(g.x.a) + '</div>') + tries;
-    if (ph === 'buzz') return head + tries + '<div class="qlight' + (g.live ? ' live' : '') + '">' + (g.live ? 'BUZZ!' : 'Get ready…') + '</div><div class="qwho">' + fresh(c).map(id => face(c, id, g.pass[id] ? 'out' : '')).join('') + '</div>';
+    if (ph === 'buzz') return head + tries + '<div class="qlight' + (g.live ? ' live' : '') + '">' + (g.live ? 'BUZZ!' : g.voiced ? '🔊 Listen…' : 'Get ready…') + '</div><div class="qwho">' + fresh(c).map(id => face(c, id, g.pass[id] ? 'out' : '')).join('') + '</div>';
     return head + '<div class="qbuzz"><i>🔔</i>' + who + '</div><p class="note">' + (ph === 'mode' ? 'Type it for ' + g.val * 2 + ', or pick from ' + ['', 'one', 'two', 'three', 'four'][g.opts.length] + ' for ' + g.val + '?' : ph === 'type' ? 'Typing the answer for ' + g.val * 2 + ' points…' : 'Choosing from ' + g.opts.length + ' answers for ' + g.val + ' points…') + '</p>' + tries;
   },
   phone(p) {

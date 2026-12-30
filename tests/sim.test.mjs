@@ -1,7 +1,8 @@
 // Plays every game start to finish with pretend players and a pretend clock.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Engine } from '../js/engine.js';
+import { readdirSync } from 'node:fs';
+import { Engine, code as id32 } from '../js/engine.js';
 import { GAMES } from '../js/games/index.js';
 import { CATS } from '../js/content/trivia.js';
 import quiz, { right, number, VALUES } from '../js/games/quiz.js';
@@ -238,3 +239,24 @@ test('Punchline Party: writers sit out their own vote, the game fills gaps, and 
   let m = g.list[0], can = x.room.pub.can; assert.ok(m.a.every(a => !can.includes(a.by))); const i = m.a.findIndex(a => a.by); can.forEach(id => T.say(id, i)); T.run(1000); assert.equal(S.phase, 'laugh'); assert.equal(g.pts[m.a[i].by], 400); g.round = 2; e.advance('skip'); m = g.list[1]; can = e.S.phase === 'vote' ? ['a', 'b', 'c', 'd', 'e'].filter(id => !m.a.some(a => a.by === id)) : []; const j = m.a.findIndex(a => a.by), was = g.pts[m.a[j].by] || 0; can.forEach(id => T.say(id, j)); T.run(1000); assert.equal(g.pts[m.a[j].by] - was, 800);
 });
 test('two players are a team in four of the party games', () => { for (const id of ['punch', 'impostor', 'emoji', 'majority']) { const r = play(id, 2, 21); assert.ok(r.eng.S.result.coop, id); assert.match(r.eng.S.result.title, /^\d+ out of [1-9]\d*$/); assert.equal(r.eng.S.result.rows[0].stars, r.eng.S.result.rows[1].stars); assert.ok(!r.phases.has('board'), id); } });
+
+test('questions are read aloud first: no buzzing and no answering until the clip is over', () => {
+  for (const game of ['quiz', 'trivia']) for (const how of ['plays', 'fails', 'never', 'pause']) {
+    let t = 1e12, room, said = null; const docs = ['a', 'b', 'c'].map(id => ({ id, name: id })), e = new Engine(GAMES, { now: () => t, rng: rngOf(3), opts: { cats: 'game', voice: 2 }, room: r => { room = JSON.parse(JSON.stringify(r)); }, priv() {}, say: (id, k, cb) => { said = { id, cb }; } }), S = e.S;
+    const act = (id, v) => { docs.find(d => d.id === id).act = { k: S.k, v }; e.onPlayers(docs); }, wait = ms => { for (const end = t + ms; t < end;) { t += 100; e.tick(); } };
+    e.onPlayers(docs); e.cmd({ do: 'start', game }, 'tv'); e.advance('skip'); e.advance('time'); const ph = game === 'quiz' ? 'buzz' : 'read', k = S.k; assert.equal(S.phase, ph); assert.equal(said.id, id32(game === 'quiz' ? S.g.x.q : S.g.q));
+    const shut = why => { e.tick(); assert.equal(S.k, k, why); if (game === 'quiz') { assert.ok(!S.g.live && room.pub.open > t, why); e.games.quiz.input(e, 'a', { t }); assert.ok(!S.g.close || S.g.close > t, why); S.g.buzz = {}; S.g.close = 0; } else assert.ok(room.phase === 'read' && !room.pub.opts, why); };
+    wait(1000); shut('loading');
+    if (how === 'pause') { e.cmd({ do: 'pause' }, 'tv'); wait(60000); e.cmd({ do: 'resume' }, 'tv'); shut('paused while loading'); }
+    if (how === 'never') wait(3200); else said.cb(how === 'fails' ? 0 : 6000);
+    if (how === 'plays' || how === 'pause') { wait(3000); shut('halfway'); if (how === 'pause') { e.cmd({ do: 'pause' }, 'tv'); wait(60000); e.cmd({ do: 'resume' }, 'tv'); shut('paused halfway'); } wait(2900); shut('nearly over'); wait(500); }
+    else wait(5200);
+    if (game === 'quiz') { assert.equal(S.phase, 'buzz'); assert.ok(S.g.live, how); assert.ok(S.endsAt - t > 7000, 'full time to buzz'); act('b', { t }); wait(700); assert.equal(S.phase, 'mode'); assert.equal(S.g.by, 'b'); }
+    else { assert.equal(S.phase, 'ask'); assert.equal(room.pub.opts.length, 4); assert.ok(room.dur === 22000 && S.endsAt - t > 16000, 'the clock starts after the question'); }
+    const k2 = S.k, end = S.endsAt; assert.equal(said.cb(9000), false); assert.ok(S.k === k2 && S.endsAt === end, 'a late clip changes nothing');
+  }
+});
+test('every trivia question has a clip, and there are no strays', () => {
+  const ids = new Set([...CATS.flatMap(c => c.qs), ...TOPICS.flatMap(t => t.levels.flat())].map(x => id32(x.q))), files = readdirSync(new URL('../voice/', import.meta.url)); assert.equal(ids.size, new Set([...CATS.flatMap(c => c.qs), ...TOPICS.flatMap(t => t.levels.flat())].map(x => x.q)).size, 'no two questions share an id');
+  assert.deepEqual(files.filter(f => !ids.has(f.replace('.ogg', ''))), []); assert.deepEqual([...ids].filter(i => !files.includes(i + '.ogg')), []);
+});
