@@ -19,6 +19,12 @@ function bot(p, rng, eng) { // what a phone would send
     case 'trivia': return ph === 'cat' && b.picker === p.id ? pick(b.cats).i : ph === 'ask' ? { v: Math.floor(rng() * 4), ms: rng() * 9000 } : undefined;
     case 'quiz': return ph === 'pick' ? (b.chooser === p.id ? pick(b.board.flatMap((t, c) => t.open.map((o, r) => o && { c, r })).filter(Boolean)) : undefined) : ph === 'buzz' ? (b.out.includes(p.id) || p.now < b.open ? undefined : rng() < 0.3 ? { pass: 1 } : { t: p.now }) : b.by !== p.id ? undefined : ph === 'mode' ? pick(['type', 'mc']) : ph === 'type' ? (rng() < 0.6 ? eng.g.x.a.toLowerCase() : 'nope') : ph === 'mc' && v ? Math.floor(rng() * v.opts.length) : undefined;
     case 'predict': return ph === 'write' ? { room: 'A', world: 'B' + p.id, bold: '' } : ph === 'show' && b.by !== p.id ? +(rng() < 0.5) : undefined;
+    case 'punch': return ph === 'write' && v ? Object.fromEntries(v.filter(() => rng() < 0.9).map(x => [x.i, 'Joke ' + Math.floor(rng() * 99)])) : ph === 'vote' && b.can.includes(p.id) ? pick(b.o.map((_, i) => i).filter(i => !v || v.own !== i)) : undefined;
+    case 'impostor': return ph === 'peek' ? 1 : ph === 'clue' && b.turn === p.id ? 1 : ph === 'vote' && v ? (b.two ? +(rng() < 0.5) : pick(eng.g.ps.filter(x => x !== p.id))) : ph === 'guess' && b.imp === p.id ? Math.floor(rng() * b.opts.length) : undefined;
+    case 'emoji': return ph === 'choose' && v ? Math.floor(rng() * 3) : ph === 'live' ? (b.by === p.id ? ['🐟', '👀', 'nope'] : v && v.ok ? undefined : ['zzz', rng() < 0.6 ? eng.g.x.q.toLowerCase() : 'qqq']) : undefined;
+    case 'closest': return ph === 'num' ? Math.round(rng() * 3000) : undefined;
+    case 'potato': return ph === 'hot' ? (b.at === p.id ? { pass: b.n } : b.no && b.from && b.from !== p.id && rng() < 0.05 ? { no: b.n } : undefined) : undefined;
+    case 'majority': return ph === 'side' ? Math.floor(rng() * b.o.length) : undefined;
     case 'heist': {
       if (ph !== 'lock') return; const g = eng.g;
       if (b.t === 'press') return { a: b.att, t: p.now };
@@ -37,7 +43,7 @@ function play(id, n, seed, o = {}) {
     if (o.restart && rng() < 0.01 && eng.S.savedAt) { eng = new Engine(GAMES, io, JSON.parse(JSON.stringify(eng.S))); }
     if (!['intro', 'over', 'board'].includes(room.phase) && !room.frozen) docs.forEach((d, i) => {
       if (o.away && i >= n - o.away) return; if (d.hidden) return; const pv = priv[d.id];
-      if (d.act && d.act.k === room.k && !(room.pub.t === 'press' && d.act.v.a !== room.pub.att)) return; if (rng() > 0.05) return;
+      if (d.act && d.act.k === room.k && !(room.pub.t === 'press' && d.act.v.a !== room.pub.att) && !(room.phase === 'hot' && d.act.v.pass !== room.pub.n && d.act.v.no !== room.pub.n)) return; if (rng() > 0.05) return;
       const p = { game: room.game, id: d.id, phase: room.phase, pub: room.pub, priv: pv && pv.k === room.k ? pv.v : null, now: t };
       const v = bot(p, rng, eng); if (v !== undefined) { d.act = { k: room.k, v }; }
       const h = eng.games[room.game].phone({ ...p, acted: undefined, name: x => x }); assert.ok(!/undefined|NaN|\[object/.test(h), h);
@@ -190,3 +196,45 @@ test('everyone writing the real answer goes straight to the reveal', () => {
   ids.forEach(id => { S.acts[id] = 'Pizza'; }); e.advance('time'); assert.equal(S.phase, 'reveal'); assert.equal(S.g.knew.length, 2); assert.ok(S.g.opts.every(o => Array.isArray(o.v)));
   e.flush && e.flush();
 });
+
+const table = (n, seed = 3, opts) => { const x = { t: 1e12, priv: {} }, docs = Array.from({ length: n }, (_, i) => ({ id: 'abcdefghijkl'[i], name: 'abcdefghijkl'[i] })), e = new Engine(GAMES, { opts, now: () => x.t, rng: rngOf(seed), room: r => { x.room = JSON.parse(JSON.stringify(r)); }, priv: (id, v) => { x.priv[id] = v; } }); e.onPlayers(docs); return { e, S: e.S, x, docs, run: ms => { for (let i = 0; i < ms; i += 100) { x.t += 100; e.tick(); } }, say: (id, v) => { docs.find(d => d.id === id).act = { k: e.S.k, v }; e.onPlayers(docs); }, open: g => { e.cmd({ do: 'start', game: g }, 'tv'); e.advance('skip'); e.flush(); } }; };
+test('party prompts are well formed', async () => {
+  const [P, M, H, C, E, I] = await Promise.all(['punch', 'majority', 'potato', 'closest', 'emoji', 'impostor'].map(f => import('../js/content/' + f + '.js')));
+  for (const m of [P, M, H, C, E]) { const q = [...m.NYE, ...m.ANY].map(x => x.q || x); assert.equal(new Set(q).size, q.length); assert.ok(q.length >= 70); }
+  [...P.NYE, ...P.ANY].forEach(x => assert.ok(x.h.length === 3 && x.h.every(h => h && h.length <= 80), x.q)); [...M.NYE, ...M.ANY].forEach(x => assert.ok(x.o.length > 1 && x.o.length < 5 && x.o.every(Boolean), x.q)); [...C.NYE, ...C.ANY].forEach(x => assert.ok(x.a > 0, x.q)); I.TOPICS.forEach(t => assert.ok(t.w.length >= 12 && new Set(t.w).size === t.w.length, t.q));
+  const { hit } = await import('../js/games/emoji.js'); [...E.NYE, ...E.ANY].forEach(x => { assert.ok(hit(x.q.toLowerCase(), x), x.q); assert.ok(!hit('banana', x)); }); const say = (t, q) => hit(t, E.ANY.find(x => x.q === q)); assert.ok(say('is it finding nemo', 'Finding Nemo')); assert.ok(say('spiderman', 'Spider-Man')); assert.ok(!say('upside down', 'Up')); assert.ok(!say('the', 'The Lion King'));
+});
+test('numbers people type', async () => { const { number } = await import('../js/games/closest.js'); for (const [s, n] of [['1,200', 1200], ['$40', 40], ['2.5 million', 2.5e6], ['40k', 40000], ['13.5', 13.5], ['.5', 0.5], ['3 thousand', 3000], ['abc', null], ['', null], ['12 feet', null], ['-4', null]]) assert.equal(number(s), n, s); });
+test('Closest Wins pays the nearest, and more for an exact answer', () => {
+  const T = table(4); T.open('closest'); const a = T.e.g.qs[0].a; T.say('a', a); T.say('b', a + 1); T.say('c', a - 1); T.say('d', a + 50); T.run(1000); assert.equal(T.S.phase, 'truth'); assert.deepEqual(T.e.g.pts, { a: 200, b: 60, c: 60 });
+});
+test('Majority Rules pays the biggest group, ties share, and loners get nothing', () => {
+  const T = table(5); T.open('majority'); T.e.g.qs[0] = { q: 'x', o: ['p', 'q', 'r'] }; [['a', 0], ['b', 0], ['c', 1], ['d', 1], ['e', 2]].forEach(([id, v]) => T.say(id, v)); T.run(1000); assert.deepEqual(T.e.g.pts, { a: 100, b: 100, c: 100, d: 100 });
+  const U = table(3); U.open('majority'); U.e.g.qs[0] = { q: 'x', o: ['p', 'q', 'r'] }; ['a', 'b', 'c'].forEach((id, i) => U.say(id, i)); U.run(1000); assert.deepEqual(U.e.g.pts, {});
+});
+test('The Impostor: only one phone is left out, and catching, escaping and stealing all score', () => {
+  for (const how of ['caught', 'stole', 'escaped']) {
+    const T = table(4, 5), { e, S, x } = T; T.open('impostor'); const g = e.g, imp = g.imp, rest = ['a', 'b', 'c', 'd'].filter(id => id !== imp); assert.equal(rest.filter(id => x.priv[id].v.w === g.word).length, 3); assert.deepEqual(x.priv[imp].v, { imp: true }); assert.ok(!JSON.stringify(x.room).includes(g.word) && x.room.pub.imp === null);
+    ['a', 'b', 'c', 'd'].forEach(id => T.say(id, 1)); T.run(1000); let n = 0; while (S.phase === 'clue' && n++ < 20) { T.say(g.turns[g.t], 1); T.run(1000); } assert.equal(n, 8); assert.equal(S.phase, 'vote');
+    rest.forEach((id, i) => T.say(id, how === 'escaped' && i ? rest[0] : imp)); T.say(imp, rest[0]); T.run(1000);
+    if (how === 'escaped') assert.deepEqual(g.pts, { [rest[0]]: 100, [imp]: 200 }); else { assert.equal(S.phase, 'guess'); T.say(imp, how === 'stole' ? g.opts.indexOf(g.word) : g.opts.findIndex(w => w !== g.word)); T.run(1000); assert.equal(g.pts[imp] || 0, how === 'stole' ? 100 : 0); rest.forEach(id => assert.equal(g.pts[id], 100)); }
+    assert.equal(S.phase, 'unmask');
+  }
+  const T = table(4, 6); T.open('impostor'); T.docs.splice(T.docs.findIndex(d => d.id === T.e.g.imp), 1); T.e.onPlayers(T.docs); T.e.advance('skip'); assert.equal(T.S.phase, 'unmask'); assert.ok(T.e.g.gone); assert.deepEqual(T.e.g.pts, {});
+});
+test('Hot Potato: passing, sending back, hiding the fuse, and people leaving', () => {
+  const T = table(4), { e, S, x } = T; T.open('potato'); e.advance('time'); e.flush(); const g = e.g; assert.equal(S.phase, 'hot'); assert.equal(x.room.endsAt, 0); assert.ok(!JSON.stringify(x.room).includes('fuse') && x.room.pub.boom === undefined); g.boom = x.t + 60000; const a = g.at;
+  T.say(a, { pass: 0 }); assert.equal(g.at, a, 'too fast'); delete T.docs.find(d => d.id === a).act; S.acts = {}; T.run(1000); T.say(a, { pass: 0 }); const b = g.at; assert.notEqual(b, a); T.say(a, { pass: 0 }); assert.equal(g.at, b, 'an old tap does nothing'); T.say(a, { no: 1 }); assert.equal(g.no.length, 0, 'not your own');
+  T.say(b, { no: 1 }); assert.equal(g.at, b); T.say(['a', 'b', 'c', 'd'].find(i => i !== a && i !== b), { no: 1 }); assert.equal(g.at, a, 'sent back'); assert.ok(g.back);
+  T.docs.splice(T.docs.findIndex(d => d.id === a), 1); e.onPlayers(T.docs); assert.ok(g.at !== a && S.players[g.at]); const left = g.boom - x.t; e.cmd({ do: 'pause' }, 'tv'); T.run(90000); assert.equal(S.phase, 'hot'); e.cmd({ do: 'resume' }, 'tv'); assert.equal(g.boom - x.t, left); T.run(left + 200); assert.equal(S.phase, 'boom'); assert.equal(g.pts[g.lost], undefined); assert.equal(Object.keys(g.pts).length, 2);
+});
+test('Emoji Charades: only real emojis show, first right answers score most, and phones are told', () => {
+  const T = table(4), { e, S, x } = T; T.open('emoji'); const g = e.g, by = g.by, o = ['a', 'b', 'c', 'd'].filter(i => i !== by); assert.ok(!JSON.stringify(x.room.pub).includes(g.three[1].q)); T.say(by, 1); T.run(1000); assert.equal(S.phase, 'live'); T.say(by, ['🐟', 'hello', '👀']); assert.deepEqual(g.em, ['🐟', '👀']); assert.ok(!JSON.stringify(x.room.pub).includes(g.x.q));
+  T.say(o[0], ['zzz']); T.say(o[0], ['zzz', g.x.q]); T.say(o[1], [g.x.q]); assert.deepEqual([g.pts[o[0]], g.pts[o[1]], g.pts[by]], [100, 80, 80]); assert.equal(x.priv[o[0]].v.ok, 100); assert.equal(g.wrong.length, 1); T.say(o[2], [g.x.q]); assert.equal(S.phase, 'told');
+});
+test('Punchline Party: writers sit out their own vote, the game fills gaps, and the last round counts double', () => {
+  const T = table(5), { e, S, x } = T; T.open('punch'); const g = e.g; ['a', 'b', 'c', 'd', 'e'].forEach(id => assert.equal(x.priv[id].v.length, 2)); const quiet = 'a';
+  ['b', 'c', 'd', 'e'].forEach(id => T.say(id, Object.fromEntries(x.priv[id].v.map(p => [p.i, 'by ' + id])))); e.advance('skip'); e.flush(); assert.equal(S.phase, 'vote'); assert.equal(g.list.length, 5); assert.equal(g.list.filter(m => m.a.some(a => !a.by)).length, 2); g.list.forEach(m => assert.ok(!m.a.some(a => a.by === quiet)));
+  let m = g.list[0], can = x.room.pub.can; assert.ok(m.a.every(a => !can.includes(a.by))); const i = m.a.findIndex(a => a.by); can.forEach(id => T.say(id, i)); T.run(1000); assert.equal(S.phase, 'laugh'); assert.equal(g.pts[m.a[i].by], 400); g.round = 2; e.advance('skip'); m = g.list[1]; can = e.S.phase === 'vote' ? ['a', 'b', 'c', 'd', 'e'].filter(id => !m.a.some(a => a.by === id)) : []; const j = m.a.findIndex(a => a.by), was = g.pts[m.a[j].by] || 0; can.forEach(id => T.say(id, j)); T.run(1000); assert.equal(g.pts[m.a[j].by] - was, 800);
+});
+test('two players are a team in four of the party games', () => { for (const id of ['punch', 'impostor', 'emoji', 'majority']) { const r = play(id, 2, 21); assert.ok(r.eng.S.result.coop, id); assert.match(r.eng.S.result.title, /^\d+ out of [1-9]\d*$/); assert.equal(r.eng.S.result.rows[0].stars, r.eng.S.result.rows[1].stars); assert.ok(!r.phases.has('board'), id); } });

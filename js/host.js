@@ -105,7 +105,7 @@ async function session(app, fb, again) {
     const ids = eng.ids().sort((a, b) => (S.stars[b] || 0) - (S.stars[a] || 0)), few = ids.length < 2;
     return '<div class="lobby"><section class="join">' + qr + '<p>Scan to join, or go to<br><b>' + esc(url.replace(/^https?:\/\//, '').replace(/#.*/, '')) + '</b></p><p class="code">' + code + '</p></section><section class="who"><h1 class="logo live">' + (S.nye ? logo('New Year’s Game Night') : logo('Game Night')) + '</h1>' + (S.nye && midnight ? '<p class="mid" data-mid></p>' : '') +
       '<div class="faces' + (ids.length > 6 ? ' many' : '') + '">' + ids.map(id => '<div>' + face(eng, id) + (id === S.host ? '<b class="star">👑 Host</b>' : '') + (S.plays ? '<b class="star">★ ' + (S.stars[id] || 0) + '</b>' : '') + '</div>').join('') + '</div><p class="sub">' + (few ? 'Waiting for ' + (ids.length ? 'one more player' : 'players') + '…' : S.plan ? eng.nextUp() ? 'Game ' + (S.plan.list.indexOf(eng.nextUp()) + 1) + ' of ' + S.plan.list.length : 'That was the last game!' : opts.pick === 'host' ? esc(eng.name(S.host)) + ' picks the game' : 'Pick a game, here or on any phone!') + '</p>' +
-      (S.plan ? lineup(few) : '<div class="tiles">' + GAMES.map((g, i) => '<button data-nav="g-' + g.id + '" ' + (i ? '' : 'data-first') + (few ? ' disabled' : '') + '><i>' + g.icon + '</i><b>' + esc(title(g)) + '</b><small>' + esc(g.blurb) + '</small></button>').join('') + '</div><div class="acts">' + btn('options', '⚙️ Options') + btn('menu', '☰ Menu') + btn('plan', '🗓️ Plan a game night') + (S.plays ? btn('crown', '👑 Crown the champion') : '') + '</div></section></div>');
+      (S.plan ? lineup(few) : '<div class="tiles four">' + GAMES.map((g, i) => '<button data-nav="g-' + g.id + '" ' + (i ? '' : 'data-first') + (few ? ' disabled' : '') + '><i>' + g.icon + '</i><b>' + esc(title(g)) + '</b><small>' + esc(g.blurb) + '</small></button>').join('') + '</div><div class="acts">' + btn('options', '⚙️ Options') + btn('menu', '☰ Menu') + btn('plan', '🗓️ Plan a game night') + (S.plays ? btn('crown', '👑 Crown the champion') : '') + '</div></section></div>');
   }
   function results() {
     const res = S.result, r = res.rows, link = res.link && res.link.trim();
@@ -116,7 +116,7 @@ async function session(app, fb, again) {
   function cheer() {
     const w = S.g.win || {}, ids = Object.keys(w).filter(id => S.players[id]), n = ids.length, all = n >= eng.ps().length - (S.game === 'know' ? 1 : 0);
     if (!n) return ['reveal', 'answer', 'solved'].includes(S.phase) && S.g.opts ? '<div class="cheer none"><b>' + (S.game === 'know' && !S.g.two ? 'Nobody spotted it!' : 'Nobody got that one!') + '</b></div>' : '';
-    const word = S.game === 'quiz' ? (S.g.typed ? 'Double points!' : 'Correct!') : S.game === 'countdown' ? 'Nailed it!' : S.phase === 'best' ? 'Take a bow!' : S.game === 'doodle' ? 'Got it!' : n === 1 && eng.ps().length > 2 ? 'Only one got it!' : all && n > 1 ? 'Everybody got it!' : 'Correct!';
+    const own = eng.games[S.game].cheer, word = own ? own(eng) : S.game === 'quiz' ? (S.g.typed ? 'Double points!' : 'Correct!') : S.game === 'countdown' ? 'Nailed it!' : S.phase === 'best' ? 'Take a bow!' : S.game === 'doodle' ? 'Got it!' : n === 1 && eng.ps().length > 2 ? 'Only one got it!' : all && n > 1 ? 'Everybody got it!' : 'Correct!';
     return '<div class="cheer"><b>' + [...word].map((ch, i) => ch === ' ' ? ' ' : '<span style="--i:' + i + '">' + ch + '</span>').join('') + '</b><div>' + ids.slice(0, 8).map((id, i) => '<div class="leap" style="--i:' + i + '">' + face(eng, id) + (w[id] ? '<em>+' + w[id] + '</em>' : '') + '</div>').join('') + '</div></div>';
   }
   function board() {
@@ -227,7 +227,7 @@ async function session(app, fb, again) {
   function countUp() {
     main.querySelectorAll('[data-p]').forEach(el => {
       const to = +el.textContent, id = el.dataset.p, from = el.dataset.from ? +el.dataset.from : pts[id] || 0; pts[id] = to; if (from === to) return;
-      const wait = S.phase === 'reveal' || S.phase === 'answer' || S.phase === 'solved' ? 1300 : 500, t0 = performance.now() + wait; el.textContent = from;
+      const wait = S.phase === 'reveal' || S.phase === 'answer' || S.phase === 'solved' || ((eng.games[S.game] || {}).late || []).includes(S.phase) ? 1300 : 500, t0 = performance.now() + wait; el.textContent = from;
       const go = t => { if (!el.isConnected) return; const x = Math.max(0, Math.min(1, (t - t0) / 700)); el.textContent = Math.round(from + (to - from) * (1 - (1 - x) ** 3)); if (x < 1) requestAnimationFrame(go); else el.animate([{ transform: 'scale(1.5)' }, { transform: 'none' }], 260); };
       requestAnimationFrame(go);
     });
@@ -269,7 +269,7 @@ async function session(app, fb, again) {
     if (S.phase === 'lobby' && few !== eng.ids().length < 2) { few = !few; if (!few) nav.focus('main', null); } // the games just became available
     drawMenu(); nav.paint();
     const foot = menuEl.firstChild ? '✕ Choose   ○ Back' + (page === 'options' ? '   ◀ ▶ Change' : '') : eng.isReview() ? '◀ ▶ ✕ Review speed   OPTIONS Menu' : playing() ? 'OPTIONS Menu' : '✕ Choose   OPTIONS Menu', f = stage.querySelector('footer'); if (f.textContent !== foot) f.textContent = foot;
-    FX.setMusic(S.phase === 'crown' && S.cer.n < S.cer.rows.length ? null : S.mid || closed || S.why.pause ? null : !playing() ? 'lobby' : S.game === 'countdown' ? null : S.game === 'heist' || (S.game === 'quiz' && !eng.isReview() && S.phase !== 'said') || eng.waiting() ? 'think' : null); // quiet during reveals, so they land
+    FX.setMusic(S.phase === 'crown' && S.cer.n < S.cer.rows.length ? null : S.mid || closed || S.why.pause ? null : !playing() ? 'lobby' : S.game === 'countdown' || (G && G.quiet) ? null : S.game === 'heist' || (S.game === 'quiz' && !eng.isReview() && S.phase !== 'said') || eng.waiting() ? 'think' : null); // quiet during reveals, so they land
   }
   let lastN = '';
   function frame() {

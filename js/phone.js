@@ -23,7 +23,7 @@ export async function start(app, fb, code) {
   function ctx() {
     const G = games[room.game], ready = !room.need.includes(id) || (priv && priv.k === room.k);
     return { G, ready, id, phase: room.phase, pub: room.pub, priv: room.need.includes(id) && ready ? priv.v : null, acted: me && me.act && me.act.k === room.k ? me.act.v : undefined,
-      endsAt: room.endsAt, dur: room.dur, now, name: nm, send, toast, auto: f => { auto = f; autoK = room.k; } };
+      endsAt: room.endsAt, dur: room.dur, now, name: nm, people: () => room.players.filter(p => !room.ps || room.ps.includes(p.id)), send, toast, auto: f => { auto = f; autoK = room.k; } };
   }
   function set(k, html, bind) { if (k === key) return; key = k; auto = null; const kind = k.replace(/[^a-z].*/, ''), again = kind === 'lobby' && lastKind === kind; lastKind = kind; body.innerHTML = html; body.scrollTop = 0; body.classList.remove('in'); if (!again) { void body.offsetWidth; body.classList.add('in'); } body.dataset.p = room && room.phase || ''; if (bind) bind(); }
 
@@ -121,8 +121,8 @@ export async function start(app, fb, code) {
       return set('board' + room.k, wait(r.place === 1 && r.pts > 0 ? '👑' : up > 0 && !room.pub.first ? '🚀' : '📊', 'You’re ' + NTH(r.place), r.pts + ' points' + (r.pts > r.was ? ' (+' + (r.pts - r.was) + ')' : r.pts < r.was ? ' (−' + (r.was - r.pts) + ')' : '') + shift(room.pub.first ? 0 : up)));
     }
     if (room.review && id in room.win) { // you got it right
-      const n = room.win[id], late = p === 'reveal' || p === 'answer' || p === 'solved' ? 800 : 0;
-      return set('win' + room.k, '<div class="yay" style="--late:' + late + 'ms">' + bits() + '<div class="ring"></div><div class="ic">' + ['🎉', '🥳', '🌟', '🏆', '🔥'][room.k % 5] + '</div><h2>' + CHEERS[room.k % CHEERS.length] + '</h2>' + (n ? '<p>+' + n + '</p>' : '') + '</div>', () => { if (navigator.vibrate) setTimeout(() => navigator.vibrate([40, 60, 40, 60, 120]), late); });
+      const n = room.win[id], late = p === 'reveal' || p === 'answer' || p === 'solved' || (G.late || []).includes(p) ? 800 : 0, yay = G.cheers || CHEERS;
+      return set('win' + room.k, '<div class="yay" style="--late:' + late + 'ms">' + bits() + '<div class="ring"></div><div class="ic">' + ['🎉', '🥳', '🌟', '🏆', '🔥'][room.k % 5] + '</div><h2>' + yay[room.k % yay.length] + '</h2>' + (n ? '<p>+' + n + '</p>' : '') + '</div>', () => { if (navigator.vibrate) setTimeout(() => navigator.vibrate([40, 60, 40, 60, 120]), late); });
     }
     const x = ctx(); if (!x.ready) return;
     const extra = G.pkey ? G.pkey(x) : undefined;

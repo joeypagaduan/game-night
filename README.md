@@ -1,6 +1,6 @@
 # Game Night
 
-Seven party games for 2 or more people. The TV shows the game, phones are the controllers, and nobody installs anything.
+Thirteen party games for 2 or more people. The TV shows the game, phones are the controllers, and nobody installs anything.
 
 **Play:** open the site on the TV, choose *This is the TV*, then *Start the show*. Everyone scans the QR code. Anyone can pick a game.
 
@@ -13,6 +13,7 @@ Seven party games for 2 or more people. The TV shows the game, phones are the co
 | Buzz In! | Buzz In! |
 | Team Heist | Save the Ball Drop |
 | 2027 Predictions | 2027 Predictions |
+| Punchline Party, The Impostor, Emoji Charades, Closest Wins, Hot Potato, Majority Rules | same names |
 
 ## Setup (once)
 
@@ -32,6 +33,9 @@ Paste `firestore.rules` into Firebase console > Firestore Database > Rules, then
 - **Buzz In!** scoring: questions are worth 100 to 400. Typing the answer doubles it; a wrong answer costs the question's value. Tapping the buzzer before it opens locks it for 0.25 seconds, and every tap while it's locked starts that again. Typed answers forgive capitals, accents, small typos and spelled-out numbers. Like every game, only your place at the end earns stars.
 - **Trivia categories:** by default, both trivia games start with everyone adding a category to the pool, in the order they joined. With few players, some choose twice. The host can switch to random categories on the how-to-play screen (their phone or the TV) or in Options. Buzz In! always has the same number of questions: with more topics than usual, some squares start out empty. With more than six topics, six are drawn.
 - **No repeats:** the TV's browser remembers which questions it has asked, across both trivia games and from one night to the next, and only brings them back once the rest of that category has been used, longest ago first. The other games' prompts work the same way.
+- **Two players:** Punchline Party, The Impostor, Emoji Charades and Majority Rules (like Doodle Telephone) become team games, so both players get the same stars. In Punchline Party you try to beat the game's own answers; in The Impostor you work out whether you have the same word.
+- **The Impostor:** 100 for voting for the impostor, 200 for an impostor who isn't the most-voted (a tie counts as getting away), 100 for a caught impostor who picks the right word.
+- **Hot Potato:** the TV never shows how long is left. With three or more players, more than half of the others (the one now holding it counts) can send it back for a bad answer. Everyone but the holder gets 50.
 - Other phones can leave, or ask the host to end the game or remove someone.
 - The TV shows who has locked in, and who has dropped out (locked their phone, switched apps, lost connection or left).
 - If the TV page reloads, *Back to room* carries on where it was. Phones rejoin by themselves.
@@ -40,7 +44,7 @@ Paste `firestore.rules` into Firebase console > Firestore Database > Rules, then
 
 ## Code
 
-`js/engine.js` runs the night (players, phases, timers, scores) and has no page code. Each file in `js/games/` is one game: its rules, its TV screens and its phone screens. Questions are in `js/content/`; the trivia bank is plain text in `js/content/bank/` (the format is explained in `js/content/quiz.js`). `js/host.js` is the TV, `js/plan.js` the game night planner, `js/phone.js` a phone, `js/fb.js` Firebase, `js/mockfb.js` demo mode. Tests play every game with pretend players: `npm test`.
+`js/engine.js` runs the night (players, phases, timers, scores) and has no page code. Each file in `js/games/` is one game: its rules, its TV screens and its phone screens. Questions are in `js/content/`; the trivia bank is plain text in `js/content/bank/` (the format is explained in `js/content/quiz.js`), and the six newest games' prompts are plain text in the same way (the first line of each file explains it). `js/host.js` is the TV, `js/plan.js` the game night planner, `js/phone.js` a phone, `js/fb.js` Firebase, `js/mockfb.js` demo mode. Tests play every game with pretend players: `npm test`.
 
 ## Phones that lag
 
