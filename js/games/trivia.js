@@ -17,7 +17,7 @@ function pickCat(c) {
 }
 const open = c => CATS.filter(x => c.S.nye || !x.nye), at = name => CATS.findIndex(x => x.name === name);
 function play(c, i) { const g = c.g; g.cat = i; g.done.push(i); g.qs = c.pick('qa', CATS[i].qs, PER); g.i = 0; c.soon(g.qs.map(q => q.q)); ask(c); }
-function ask(c) { const g = c.g, q = g.qs[g.i]; g.q = q.q; g.opts = c.shuffle(q.o); g.right = g.opts.indexOf(q.o[0]); if (!c.talks()) return answer(c); c.go('read', 4); c.say(g.q); }
+function ask(c) { const g = c.g, q = g.qs[g.i]; g.q = q.q; g.opts = c.shuffle(q.o); g.right = g.opts.indexOf(q.o[0]); if (!c.read(g.q)) answer(c); }
 const answer = c => c.go('ask', 22);
 export default {
   id: 'trivia', name: 'Trivia Showdown', nyeName: 'The Year in Review', icon: '🧠', blurb: 'Fast fingers, big points', mins: 8,
@@ -25,8 +25,6 @@ export default {
   drafts: true, reviews: ['answer'], boards: ['answer'], last: c => c.g.i >= c.g.qs.length - 1 && c.g.r >= c.g.rounds,
   start(c) { const g = c.g, n = c.ps().length; g.rounds = Math.min(open(c).length, (n === 2 ? 4 : Math.min(5, n + (n === 3 ? 1 : 0))) + [-2, 0, 3][c.opt('len', 1)]); g.r = 0; g.done = []; g.order = c.shuffle(c.ps()); if (!draft.start(c, open(c), g.rounds)) pickCat(c); },
   wait(c) { return draft.on(c) ? draft.wait(c) : c.phase === 'cat' ? [c.g.picker] : c.phase === 'ask' ? c.ps() : null; },
-  /** The question is being read, and ends in `ms`. The answers and the clock come after. */
-  heard(c, ms) { const S = c.S; if (!ms) return answer(c); S.dur = ms; S.endsAt = c.clock() + ms; },
   next(c) {
     const g = c.g;
     if (draft.on(c)) { const names = draft.next(c); if (names) { g.pool = names.map(at); pickCat(c); } return; }

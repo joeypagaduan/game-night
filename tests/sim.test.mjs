@@ -5,6 +5,8 @@ import { readdirSync } from 'node:fs';
 import { Engine, code as id32 } from '../js/engine.js';
 import { GAMES } from '../js/games/index.js';
 import { CATS } from '../js/content/trivia.js';
+import { LINES as VOICE } from '../tools/clips.mjs';
+import * as SAY from '../js/content/host.js';
 import quiz, { right, number, VALUES } from '../js/games/quiz.js';
 import { TOPICS } from '../js/content/quiz.js';
 import { code, wires, symbols } from '../js/games/heist.js';
@@ -256,7 +258,28 @@ test('questions are read aloud first: no buzzing and no answering until the clip
     const k2 = S.k, end = S.endsAt; assert.equal(said.cb(9000), false); assert.ok(S.k === k2 && S.endsAt === end, 'a late clip changes nothing');
   }
 });
-test('every trivia question has a clip, and there are no strays', () => {
-  const ids = new Set([...CATS.flatMap(c => c.qs), ...TOPICS.flatMap(t => t.levels.flat())].map(x => id32(x.q))), files = readdirSync(new URL('../voice/', import.meta.url)); assert.equal(ids.size, new Set([...CATS.flatMap(c => c.qs), ...TOPICS.flatMap(t => t.levels.flat())].map(x => x.q)).size, 'no two questions share an id');
+test('the other games read their questions first too, and carry on without a clip', () => {
+  for (const [game, open, line, secret] of [['closest', 'num', g => g.qs[g.i].q, 'u-none'], ['majority', 'side', g => g.qs[g.i].q, 'o'], ['punch', 'vote', g => g.list[g.i].q, 'o']]) for (const how of ['plays', 'fails', 'never', 'skip', 'off']) {
+    let t = 1e12, room, said = null; const docs = ['a', 'b', 'c'].map(id => ({ id, name: id })), e = new Engine(GAMES, { now: () => t, rng: rngOf(5), opts: { voice: how === 'off' ? 0 : 2 }, room: r => { room = JSON.parse(JSON.stringify(r)); }, priv() {}, say: (id, k, cb) => { said = { id, cb }; } }), S = e.S;
+    const wait = ms => { for (const end = t + ms; t < end;) { t += 100; e.tick(); } };
+    e.onPlayers(docs); e.cmd({ do: 'start', game }, 'tv'); e.advance('skip');
+    if (game === 'punch') { assert.equal(S.phase, 'write'); docs.forEach(d => { d.act = { k: S.k, v: { 0: 'x' + d.id, 1: 'y' + d.id, 2: 'z' + d.id } }; }); e.onPlayers(docs); while (S.phase === 'write') wait(100); }
+    if (how === 'off') { assert.equal(S.phase, open, game); assert.equal(said, null); continue; }
+    assert.equal(S.phase, 'read', game); assert.equal(said.id, id32(line(S.g))); e.flush(); assert.ok(room.pub.q && !room.pub[secret], 'no choices yet'); assert.equal(e.waiting(), null);
+    if (how === 'plays') { said.cb(3000); wait(2900); assert.equal(S.phase, 'read'); wait(500); } else if (how === 'fails') { said.cb(0); } else if (how === 'skip') e.advance('skip'); else { wait(3000); assert.equal(S.phase, 'read'); wait(1300); }
+    assert.equal(S.phase, open, game + ' ' + how); assert.ok(S.endsAt - t > 20000, 'a full clock'); if (how === 'skip') assert.equal(said.cb(3000), false);
+  }
+});
+test('announcements: each game, Hot Potato’s category, and the awards in order', () => {
+  const run = (stars, final, voice = 2) => { let t = 1e12; const heard = [], ids = Object.keys(stars), docs = ids.map(id => ({ id, name: id })), e = new Engine(GAMES, { now: () => t, rng: rngOf(3), opts: { voice }, room() {}, priv() {}, say() {}, call: id => heard.push({ id, t, n: e.S.cer ? e.S.cer.n : 0 }) }); e.onPlayers(docs); Object.assign(e.S.stars, stars);
+    return { e, heard, docs, wait: ms => { for (const end = t + ms; t < end;) { t += 100; docs.forEach(d => { d.hb = t; }); e.tick(); } }, lines: () => heard.map(x => VOICE.find(l => id32(l) === x.id)) }; };
+  const awards = (stars, final) => { const r = run(stars, final); r.e.crown(final); r.wait(40000); assert.equal(r.e.S.cer.n, Object.keys(stars).length); return r.lines(); };
+  assert.deepEqual(awards({ a: 5, b: 4, c: 3, d: 2, e: 1 }, true), [SAY.AWARDS, SAY.THIRD, SAY.SECOND, SAY.CHAMPION]); assert.deepEqual(awards({ a: 5, b: 4 }, false), [SAY.AWARDS, SAY.SECOND, SAY.WINNER]);
+  assert.deepEqual(awards({ a: 5, b: 5, c: 1 }, false), [SAY.AWARDS, SAY.THIRD, SAY.WINNERS]); assert.deepEqual(awards({ a: 5, b: 4, c: 4, d: 1 }, false), [SAY.AWARDS, SAY.SECOND, SAY.WINNER]);
+  const p = run({ a: 0, b: 0, c: 0 }); p.e.cmd({ do: 'start', game: 'potato' }, 'tv'); p.e.advance('skip'); assert.deepEqual(p.lines(), [SAY.intro('Hot Potato'), p.e.g.cats[0]]);
+  const off = run({ a: 0, b: 0 }, false, 0); off.e.cmd({ do: 'start', game: 'potato' }, 'tv'); off.e.advance('skip'); off.e.crown(false); off.wait(20000); assert.deepEqual(off.heard, []);
+});
+test('everything the voice says has a clip, and there are no strays', () => {
+  const ids = new Set(VOICE.map(x => id32(x))), files = readdirSync(new URL('../voice/', import.meta.url)); assert.equal(ids.size, VOICE.length, 'no two lines share an id');
   assert.deepEqual(files.filter(f => !ids.has(f.replace('.ogg', ''))), []); assert.deepEqual([...ids].filter(i => !files.includes(i + '.ogg')), []);
 });

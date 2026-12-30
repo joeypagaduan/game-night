@@ -8,7 +8,7 @@ const L = 'ABCDEFGH', rounds = c => [1, 2, 3][c.opt('len', 1)];
 function deal(c) {
   const g = c.g; c.admit(); g.round++; const ids = c.shuffle(c.ps()), n = ids.length; if (n > 2) g.co = false; g.two = n === 2;
   const by = n <= 3 ? [ids, ids, ids] : n <= 7 ? ids.map((id, i) => [id, ids[(i + 1) % n]]) : Array.from({ length: n >> 1 }, (_, i) => ids.slice(i * 2, i * 2 + (n % 2 && i === (n >> 1) - 1 ? 3 : 2)));
-  g.list = mix(c, 'punch', C.NYE, C.ANY, by.length).map((p, i) => ({ q: p.q, h: c.shuffle(p.h), by: by[i] })); g.i = -1;
+  g.list = mix(c, 'punch', C.NYE, C.ANY, by.length).map((p, i) => ({ q: p.q, h: c.shuffle(p.h), by: by[i] })); g.i = -1; c.soon(g.list);
   c.go('write', n <= 3 ? 150 : n <= 7 ? 110 : 70);
 }
 const now = g => g.list[g.i];
@@ -17,8 +17,9 @@ const voters = c => { const g = c.g, m = now(g), all = c.ps(), out = all.filter(
 function show(c) {
   const g = c.g; g.i++;
   if (g.i >= g.list.length) return g.round < rounds(c) ? deal(c) : g.co ? team(c, g.hits, g.max) : c.finish();
-  c.go('vote', 35);
+  if (!c.read(now(g).q)) vote(c);
 }
+const vote = c => c.go('vote', 35);
 export default {
   id: 'punch', name: 'Punchline Party', nyeName: 'Punchline Party', icon: '😂', blurb: 'Write the funniest answer', mins: 9,
   how: ['Your phone gives you silly prompts. Write something funny.', 'Answers go head to head on the TV, with no names.', 'Everyone else votes. The last round is worth double.'],
@@ -47,17 +48,19 @@ export default {
       else if (all) { g.sweep = top === all && all > 1; m.a.forEach(a => { a.pts = (Math.round(30 * a.v.length / all) * 10 + (g.sweep && a.v.length ? 100 : 0)) * x; if (a.by && a.pts) { c.add(a.by, a.pts); if (a.v.length === top) g.win[a.by] = a.pts; } }); }
       c.sfx('reveal', !Object.keys(g.win).length); return c.go('laugh', 7);
     }
+    if (c.phase === 'read') return vote(c);
     show(c);
   },
   view(c) {
     const g = c.g, priv = {};
     if (c.phase === 'write') { c.ps().forEach(id => { const a = g.list.map((m, i) => m.by.includes(id) ? { i, q: m.q, s: g.two ? '' : m.h[2] } : null).filter(Boolean); if (a.length) priv[id] = a; }); return { pub: {}, priv }; }
-    const m = now(g); if (c.phase === 'vote') m.a.forEach((a, i) => { if (a.by) priv[a.by] = { own: i }; });
+    const m = now(g); if (c.phase === 'read') return { pub: { q: m.q } }; if (c.phase === 'vote') m.a.forEach((a, i) => { if (a.by) priv[a.by] = { own: i }; });
     return { pub: { q: m.q, o: m.a.map(a => a.t), can: c.phase === 'vote' ? voters(c) : [] }, priv };
   },
   tv(c) {
     const g = c.g, m = now(g);
     if (c.phase === 'write') return big('Round ' + g.round + ' of ' + rounds(c) + (!g.two && g.round > 1 && g.round >= rounds(c) ? ' · double points' : ''), 'Be funny. Look at your phone.', 'Laughing at your own jokes is allowed.') + waitRow(c, this.wait(c) || [], ['Writing…', 'Done']);
+    if (c.phase === 'read') return big((g.i + 1) + ' of ' + g.list.length, esc(m.q)) + '<div class="qlight">🔊 Listen…</div>';
     const done = c.phase === 'laugh', top = Math.max(...m.a.map(a => (a.v || []).length));
     return big((g.i + 1) + ' of ' + g.list.length, esc(m.q), done ? '' : 'Which one is funnier?') + '<div class="versus n' + m.a.length + '">' + m.a.map((a, i) => '<div class="joke' + (done ? a.v.length && a.v.length === top ? ' won' : ' lost' : '') + '"><b>' + L[i] + '</b><h3>' + esc(a.t) + '</h3>' + (done ? '<div class="who2">' + (a.by ? face(c, a.by) || 'Someone who left' : '<em>The game</em>') + (a.pts ? '<strong>+' + a.pts + '</strong>' : '') + '</div><div class="fans">' + (a.v.length ? '❤️ ' + a.v.map(id => face(c, id)).join('') : '') + '</div>' : '') + '</div>').join('') + '</div>' + (done ? '' : waitRow(c, voters(c), ['Deciding…', 'Voted']));
   },
@@ -68,6 +71,7 @@ export default {
       return '<form>' + p.priv.map(x => '<label class="gag"><span class="q">' + esc(x.q) + '</span><textarea name="a' + x.i + '" rows="2" maxlength="80" placeholder="Something funny"></textarea>' + (x.s ? '<button type="button" class="stuck" data-s="' + x.i + '">🎲 Stuck? Use one from the game</button>' : '') + '</label>').join('') + '<button class="btn">Send</button></form>';
     }
     if (p.phase === 'laugh') return wait('👀', 'Look at the TV');
+    if (p.phase === 'read') return '<p class="q">' + esc(b.q) + '</p>' + wait('🔊', 'Listen…', 'The answers come up next.');
     if (!b.can.includes(p.id)) return wait('🤫', 'Your answer is up!', 'Act natural.');
     if (p.acted !== undefined) return wait('❤️', 'Voted');
     return '<p class="q">' + esc(b.q) + '</p><p class="hint">Tap your favorite.</p><div class="stack">' + b.o.map((t, i) => p.priv && p.priv.own === i ? '<button class="btn ghost" disabled>' + esc(t) + ' (yours)</button>' : '<button class="btn alt" data-v="' + i + '">' + esc(t) + '</button>').join('') + '</div>';

@@ -1,5 +1,6 @@
 // The TV: runs the engine, draws the 1920 x 1080 stage, plays sounds, and has the menus for whoever holds the controller.
-import { Engine } from './engine.js';
+import { Engine, code as clipId } from './engine.js';
+import { COUNT } from './content/host.js';
 import { GAMES } from './games/index.js';
 import { esc, joinLink, capsuleLink, qrSvg, keepAwake, toast } from './util.js';
 import { face, big, speed, moved } from './ui.js';
@@ -87,7 +88,7 @@ async function session(app, fb, again) {
     },
     setOpt: (id, v) => { const o = OPTS.find(x => x.id === id); if (o && !o.tv && o.v.some(x => x[0] === v)) { opts[id] = v; applyLook(); FX.sound('ok'); last = ''; eng.rescale(); eng.dirty = true; if (id === 'review' && eng.isReview()) nav.focus('main', 'r-' + v); } }, exit: () => exit(),
     sfx: (n, opt) => { FX.sound(n, opt); if (n === 'reveal' && !opt) setTimeout(() => { const w = Object.keys((S.g || {}).win || {}).length, all = S.g && S.game !== 'quiz' && w >= eng.ps().length - (S.game === 'know' ? 1 : 0); FX.cannons(70 + 30 * Math.min(w, 5)); if (all && w > 1) FX.fireworksShow(3); }, 800); if (n === 'strike') main.animate([0, -22, 18, -12, 7, 0].map(x => ({ transform: 'translateX(' + x + 'px)' })), 420); if (n === 'fanfare') { FX.confetti(480, 420); FX.confetti(1440, 420); if (S.phase === 'crown') { FX.fireworksShow(34); FX.cannons(200); [2500, 5000, 8000].forEach(x => setTimeout(() => { if (S.phase === 'crown') FX.cannons(110); }, x)); } } if (n === 'medal') setTimeout(() => FX.cannons(80), 450); if (n === 'trophy') setTimeout(() => FX.confetti(960, 330, 40), 450); if (n === 'verdict') setTimeout(() => main.animate([0, -20, 16, -10, 6, 0].map(x => ({ transform: 'translateX(' + x + 'px)' })), 380), 600); if (n === 'yay') { FX.confetti(960, 380, 60); FX.cannons(90); } if (n === 'midnight') { FX.fireworksShow(50); FX.confetti(960, 300, 260); } },
-    say: (id, k, started) => FX.voicePlay(id, k, started), soon: ids => FX.voiceSoon(ids),
+    say: (id, k, started) => FX.voicePlay(id, k, started), soon: ids => FX.voiceSoon(ids), call: (id, k) => FX.voiceCall(id, k),
     draw: () => { if (mounted) { FX.voiceSync(S.k, !!S.frozen); draw(); } }
   };
   const eng = new Engine(GAMES, io, saved && saved.S), S = eng.S;
@@ -272,12 +273,13 @@ async function session(app, fb, again) {
     const foot = menuEl.firstChild ? '✕ Choose   ○ Back' + (page === 'options' ? '   ◀ ▶ Change' : '') : eng.isReview() ? '◀ ▶ ✕ Review speed   OPTIONS Menu' : playing() ? 'OPTIONS Menu' : '✕ Choose   OPTIONS Menu', f = stage.querySelector('footer'); if (f.textContent !== foot) f.textContent = foot;
     FX.setMusic(S.phase === 'crown' && S.cer.n < S.cer.rows.length ? null : S.mid || closed || S.why.pause ? null : !playing() ? 'lobby' : S.game === 'countdown' || (G && G.quiet) ? null : S.game === 'heist' || (S.game === 'quiz' && !eng.isReview() && S.phase !== 'said') || eng.waiting() ? 'think' : null); // quiet during reveals, so they land
   }
-  let lastN = '';
+  let lastN = '', lastLeft = '', counted = 0;
   function frame() {
     if (!stage.isConnected) return; requestAnimationFrame(frame);
     const G = S.game && eng.games[S.game], t = S.frozen || now(), left = Math.max(0, Math.ceil((S.endsAt - t) / 1000));
     const txt = !S.endsAt || S.early || S.phase === 'read' || S.phase === 'crown' || (S.game === 'countdown' && S.phase === 'run') ? '' : left > 99 ? Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0') : String(left);
     if (timer.textContent !== txt) { timer.textContent = txt; const hot = left <= 5 && playing() && eng.waiting(); timer.classList.toggle('hot', !!hot); if (hot && left && !S.frozen) { FX.sound('tick'); timer.animate([{ transform: 'scale(1.35)' }, { transform: 'none' }], 300); } }
+    if (left <= 3 && !S.frozen && playing() && txt !== '' && lastLeft !== S.k + '.' + left) { lastLeft = S.k + '.' + left; if (opts.voice && (left ? eng.waiting() : counted === S.k)) { counted = S.k; FX.voiceCall(clipId(COUNT[left])); } } // "Three, two, one, time's up!" while someone still hasn't answered
     if (G && G.frame && !S.frozen) G.frame(eng, main);
     const m = main.querySelector('[data-mid]');
     if (m) { const s = Math.max(0, Math.ceil((midnight - now()) / 1000)), x = s ? Math.floor(s / 3600) + ':' + String(Math.floor(s / 60) % 60).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0') + ' to ' + year : 'Happy ' + year + '!'; if (m.textContent !== x) m.textContent = x; }

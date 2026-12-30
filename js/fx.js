@@ -135,15 +135,17 @@ export const SOUNDS = {
     r.chord(B, t1 + 24 * b, 1.8 * b, 0.05); r.chord(C, t1 + 26 * b, 1.7 * b, 0.05); r.chord([...F, N.F4], t1 + 28 * b, 3 * b, 0.06); r.crash(t1 + 28 * b, 0.14, 2);
   }
 };
-/* ----- the voice: recorded clips in voice/, one for each trivia question ----- */
+/* ----- the voice: recorded clips in voice/, one for each line ----- */
 const clips = new Map(); let V = null, talk = null;
 const clip = id => { if (!clips.has(id)) { if (clips.size > 60) clips.delete(clips.keys().next().value); clips.set(id, fetch('voice/' + id + '.ogg').then(r => { if (!r.ok) throw new Error('No clip ' + id); return r.arrayBuffer(); }).then(b => A.decodeAudioData(b)).catch(e => { clips.delete(id); throw e; })); } return clips.get(id); };
 export function voiceSoon(ids) { if (A) ids.forEach(id => clip(id).catch(e => console.warn(e))); }
 /** Plays a clip. `k` says what it belongs to (see voiceSync). Calls started(ms left) as it starts, or started(0) if it can't be played. */
-export function voicePlay(id, k, started) {
+/** An announcement: skipped if a question is being read. With no `k` it's a very short one, played right away and never cut off by the next screen. */
+export function voiceCall(id, k) { if (!soundReady() || (talk && !talk.call)) return; voicePlay(id, k, () => true, k === undefined ? 0 : 350); talk.call = true; }
+export function voicePlay(id, k, started, gap = 350) {
   voiceStop(); if (!soundReady()) return started(0);
   const me = talk = { k, at: 0, held: false, src: null, started }, t0 = performance.now();
-  clip(id).then(buf => { me.buf = buf; setTimeout(() => { if (talk === me && !me.held) run(me); }, Math.max(0, 350 - (performance.now() - t0))); }).catch(e => { console.warn(e); if (talk === me) { talk = null; started(0); } }); // a moment for the screen to change first
+  clip(id).then(buf => { me.buf = buf; setTimeout(() => { if (talk === me && !me.held) run(me); }, Math.max(0, gap - (performance.now() - t0))); }).catch(e => { console.warn(e); if (talk === me) { talk = null; started(0); } }); // a moment for the screen to change first
 }
 function run(me) {
   if (!me.buf || me.src) return; const s = me.src = A.createBufferSource(); s.buffer = me.buf; s.connect(V); s.onended = () => { if (talk === me && me.src === s) { talk = null; levels(); } };
@@ -153,7 +155,7 @@ function run(me) {
 export function voiceStop() { const me = talk; talk = null; if (me && me.src) { try { me.src.stop(); } catch (e) {} } levels(); }
 /** Keeps the voice in step with the game: it stops when the game has moved on from `k`, and holds its place while the game is paused. */
 export function voiceSync(k, paused) {
-  const me = talk; if (!me) return; if (me.k !== k) return voiceStop(); if (paused === me.held) return; me.held = paused;
+  const me = talk; if (!me) return; if (me.k !== undefined && me.k !== k) return voiceStop(); if (paused === me.held) return; me.held = paused;
   if (!paused) return run(me); if (me.src) { const s = me.src; me.src = null; me.at += A.currentTime - me.t; s.stop(); levels(); }
 }
 export const soundReady = () => !!A && A.state === 'running';

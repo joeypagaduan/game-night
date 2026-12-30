@@ -13,6 +13,6 @@ export const OPTS = [
   { id: 'motion', l: 'Animations', v: [['full', 'Full'], ['calm', 'Calm']] },
   { h: 'Sound' },
   { id: 'music', l: 'Music', v: [[0, 'Off'], [1, 'Quiet'], [2, 'Normal'], [3, 'Loud']] },
-  { id: 'voice', l: 'Voice reads trivia', v: [[0, 'Off'], [1, 'Quiet'], [2, 'Normal'], [3, 'Loud']] },
+  { id: 'voice', l: 'Announcer voice', v: [[0, 'Off'], [1, 'Quiet'], [2, 'Normal'], [3, 'Loud']] },
   { id: 'sfx', l: 'Sound effects', v: [[0, 'Off'], [1, 'Quiet'], [2, 'Normal'], [3, 'Loud']] }
 ];

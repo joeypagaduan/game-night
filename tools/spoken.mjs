@@ -23,6 +23,7 @@ export const SPECIAL = {
 };
 /** Names and words the voice gets wrong, respelled the way they sound. */
 export const SOUNDS = {
+  'Khalifa': 'Kaleefa', 'DiMaggio': 'Dimajjio', 'supercalifragilisticexpialidocious': 'super calla fragilistic expi alidocious', '8:00': 'eight o\'clock', 'noisemaker': 'noise maker',
   'Pokémon': 'Pohkaymon', 'Remy': 'Remmy', 'Hasta la vista': 'Ahsta la veesta', 'Sachertorte': 'Zocker torta', 'Kelce': 'Kelsey', 'Carpe diem': 'Carpay deeum', 'Bluey': 'Blooey', 'Volare': 'Vo lah ray',
   'Elisha': 'E lye sha', 'Daenerys': 'Duh nair iss', 'Alysa Liu': 'A leesa Loo', 'Johannes Høsflot Klæbo': 'Yohaness Hoose flot Klaybo', 'Nowruz': 'Nohrooz', 'Songkran': 'Song krahn', 'kinara': 'kee nahra',
   'Mjölnir': 'Me ole neer', 'Moana': 'Mo ahna', 'Mii': 'Mee', 'cannoli': 'kuh noly', 'Smilodon': 'Smylodon', 'Stolz': 'Stoltz', 'Hamelin': 'Hamlin', 'gondolas': 'gonn duh luz', 'Puebla': 'Poo ebla', 'Poirot': 'Poirow',
@@ -42,6 +43,6 @@ export function spoken(q) {
     .replace(/\b(\d+)s\b/g, (m, n) => DECADES[n] || m).replace(/\bNo\. (\d)/g, 'number $1')
     .replace(/\b(Montezuma|Elizabeth) II\b/g, '$1 the Second').replace(/\bHenry VIII\b/, 'Henry the Eighth').replace(/\b(War|Artemis) II\b/g, '$1 Two').replace(/\bAuto VI\b/, 'Auto Six')
     .replace(/\bU\.S\./g, 'U S').replace(/\bE\.T\./g, 'E T').replace(/\bJ\.R\./g, 'J R').replace(/\bWile E\./g, 'Wile E').replace(/\bT\. rex/g, 'T Rex')
-    .replace(/\b(BYOB|VHS|CPU|LOL|BRB|DM|GPS|RSVP|IP|BMW|BTS|MVP|NBA|WNBA|CEO|TV|UK|BC)\b/g, m => [...m].join(' '))
+    .replace(/\b(BYOB|VHS|CPU|LOL|BRB|DM|GPS|RSVP|IP|BMW|BTS|MVP|CEO|TV|UK|BC)\b/g, m => [...m].join(' '))
     .replace(/[“”]/g, '').replace(/’/g, "'").replace(/ {2,}/g, ' ').trim();
 }

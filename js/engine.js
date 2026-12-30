@@ -3,6 +3,7 @@
 export const GRACE = 2500; // after a phase's time is up, how long to wait for the phones' last answers
 export const COLORS = ['#ff6b5e', '#2fd0b5', '#ffc93c', '#5aa9ff', '#ff8fd0', '#9be15d', '#ff9f43', '#b79cff', '#4de0ff', '#f7e08b', '#ff7a9a', '#8fd3a8'];
 
+import * as SAY from './content/host.js';
 /** What participation trophies are for. */
 const LINES = ['For outstanding vibes', 'For bravery under pressure', 'For excellent snack management', 'For keeping it interesting', 'For most dramatic reactions', 'For believing until the end', 'For being a very good sport', 'For confidence, if not accuracy', 'For showing up with style', 'For making the winners work for it', 'Most likely to want a rematch', 'For services to laughter'];
 
@@ -39,8 +40,15 @@ export class Engine {
     const k = S.k; this.io.say(code(q), k, ms => { if (!S.hush || S.k !== k) return false; this.heard(ms); this.flush(); return true; }); // false: too late, don't play it
     return true;
   }
+  /** Reads a question in a phase of its own (`read`), where nobody can answer yet. The game's next() carries on from there. False: no voice. */
+  read(q) { if (!this.talks()) return false; this.go('read', 4); return this.say(q); }
+  /** An announcement. Nothing waits for it, and a question always comes first. */
+  call(line) { if (this.io.call && this.talks() && !this.S.hush) this.io.call(code(line), this.S.k); }
   talks() { return !!this.io.say && !!this.opt('voice', 0); }
-  heard(ms) { this.S.hush = 0; this.dirty = true; this.games[this.S.game].heard(this, ms ? ms + 200 : 0); }
+  heard(ms) {
+    const S = this.S, G = this.games[S.game]; S.hush = 0; this.dirty = true; ms = ms ? ms + 200 : 0;
+    if (G.heard) G.heard(this, ms); else if (ms) { S.dur = ms; S.endsAt = this.clock() + ms; } else this.advance('time');
+  }
   /** Questions that may be read soon, so their clips are ready. */
   soon(qs) { if (this.io.soon && this.talks()) this.io.soon(qs.map(code)); }
   rnd(n) { return Math.floor(this.rng() * n); }
@@ -103,19 +111,22 @@ export class Engine {
   /** Every game is played: crown the champion, or send players tied for first into a sudden-death Countdown. */
   decide() {
     const S = this.S, ids = this.ids(), top = Math.max(0, ...ids.map(id => S.stars[id] || 0)), tied = ids.filter(id => (S.stars[id] || 0) === top); S.ties = S.ties || 0;
-    if (tied.length > 1 && S.ties < 3 && this.games.countdown) { S.ties++; this.startGame('countdown'); S.tie = tied; S.g.ps = tied.slice(); return; }
+    if (tied.length > 1 && S.ties < 3 && this.games.countdown) { S.ties++; this.startGame('countdown'); S.tie = tied; S.g.ps = tied.slice(); this.call(SAY.TIE); return; }
     this.crown(true);
   }
   /** The awards: everyone gets a moment, from last place to first, then the podium stays up. `at` is when each one comes, in ms. */
   crown(final) {
     const S = this.S, sp = this.io.speed || 1; this.lobby(); S.final = final;
-    const rows = this.rank(this.ids().map(id => ({ id, pts: S.stars[id] || 0, was: 0 }))), others = rows.filter(r => r.place > 3).length, lines = this.shuffle(LINES); let t = 3200, drum = 0;
+    const rows = this.rank(this.ids().map(id => ({ id, pts: S.stars[id] || 0, was: 0 }))), others = rows.filter(r => r.place > 3).length, lines = this.shuffle(LINES); let t = 3800, drum = 0;
     rows.slice().reverse().forEach((r, i) => { r.line = r.place > 3 ? lines[i % lines.length] : ''; if (r.place === 1 && !drum) { drum = t; t += 3000; } r.at = t * sp; t += r.place > 3 ? (others > 4 ? 2600 : 3800) : r.place === 1 ? 2500 : 4600; });
-    S.cer = { rows: rows.map(({ id, place, pts, line, at }) => ({ id, place, stars: pts, line, at })), drum: drum * sp, n: 0, rolling: false }; this.go('crown', t / 1000 + 60); this.sfx('whoosh');
+    S.cer = { rows: rows.map(({ id, place, pts, line, at }) => ({ id, place, stars: pts, line, at })), drum: drum * sp, n: 0, rolling: false }; this.go('crown', t / 1000 + 60); this.sfx('whoosh'); this.soon([SAY.THIRD, SAY.SECOND, this.topLine()]); this.call(SAY.AWARDS);
   }
+  topLine() { const S = this.S; return S.cer.rows.filter(r => r.place === 1).length > 1 ? SAY.WINNERS : S.final ? SAY.CHAMPION : SAY.WINNER; }
   ceremony() {
     const S = this.S, C = S.cer; if (!C) return; const t = S.dur - (S.endsAt - this.clock()), n = C.rows.filter(r => r.at <= t).length;
     if (!C.rolling && C.drum && t >= C.drum) { C.rolling = true; this.dirty = true; if (n === C.n) this.sfx('drum'); }
+    const next = C.rows[C.rows.length - 1 - n]; // "In third place…", just before the name
+    if (next && next.place < 4 && C.said !== next.place && t >= next.at - (next.place > 1 ? 1600 : 2300) * (this.io.speed || 1)) { C.said = next.place; this.call(next.place === 1 ? this.topLine() : next.place === 2 ? SAY.SECOND : SAY.THIRD); }
     if (n > C.n) { C.n = n; this.dirty = true; const r = C.rows[C.rows.length - n]; this.sfx(r.place === 1 ? 'fanfare' : r.place > 3 ? 'trophy' : 'medal'); }
   }
   /* ----- players and what their phones send ----- */
@@ -226,7 +237,7 @@ export class Engine {
     if (S.phase === 'over') return this.tell('🛑', text + ' The points so far count.');
     this.lobby(); this.tell('🛑', text);
   }
-  startGame(id) { const S = this.S; S.note = null; S.game = id; S.plays++; S.result = null; S.miss = {}; S.g = { ps: this.ids(), pts: {} }; this.go('intro', 14); this.sfx('whoosh'); }
+  startGame(id) { const S = this.S; S.note = null; S.game = id; S.plays++; S.result = null; S.miss = {}; S.g = { ps: this.ids(), pts: {} }; this.go('intro', 14); this.sfx('whoosh'); const G = this.games[id], line = SAY.intro(S.nye ? G.nyeName : G.name); this.soon([line, ...SAY.COUNT]); this.call(line); }
   lobby() { const S = this.S; S.ask = null; S.tie = null; S.final = false; S.cer = null; S.why = S.why.mid ? { mid: true } : S.why.menu ? { menu: true } : {}; if (!S.why.mid && !S.why.menu) S.frozen = 0; S.game = null; S.g = null; S.phase = 'lobby'; S.k++; S.acts = {}; S.hush = 0; S.endsAt = 0; S.dur = 0; this.dirty = true; }
   advance(why) {
     const S = this.S;

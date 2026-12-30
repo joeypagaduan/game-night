@@ -6,7 +6,7 @@ const total = c => [4, 6, 9][c.opt('len', 1)], HOLD = 900; // HOLD: too fast to 
 function ready(c) {
   const g = c.g; c.admit(); if (g.i + 1 >= g.cats.length) return c.finish(); g.i++; const on = c.on();
   g.ring = c.shuffle(on); if (g.lost && on.includes(g.lost)) g.ring = [g.lost, ...g.ring.filter(id => id !== g.lost)]; // whoever it blew up on starts
-  g.at = g.ring[0]; g.from = null; g.n = 0; g.no = []; g.back = false; c.go('ready', 6);
+  g.at = g.ring[0]; g.from = null; g.n = 0; g.no = []; g.back = false; c.go('ready', 6); c.call(g.cats[g.i]);
 }
 const after = (c, id) => { const g = c.g, on = c.on(), i = g.ring.indexOf(id); for (let k = 1; k <= g.ring.length; k++) { const x = g.ring[(i + k) % g.ring.length]; if (on.includes(x) && x !== id) return x; } return c.ps().find(x => x !== id); };
 const need = c => c.g.ring.length < 3 ? 99 : Math.floor((c.g.ring.length - 1) / 2) + 1; // how many it takes to send it back
@@ -16,7 +16,7 @@ export default {
   how: ['The TV shows a category and a ticking bomb.', 'When you’re holding it, say something that fits out loud, then tap to pass it on. No repeats!', 'Bad answer? The others can tap to send it back. Don’t be holding it when it blows.'],
   how2: ['The TV shows a category and a ticking bomb.', 'When you’re holding it, say something that fits out loud, then tap to pass it.', 'No repeats, and don’t be holding it when it blows.'],
   reviews: ['boom'], boards: ['boom'], last: c => c.g.i >= c.g.cats.length - 1, cheers: ['Safe!', 'Phew!', 'You survived!', 'Not it!'], cheer: () => 'Survivors!', quiet: true,
-  start(c) { const g = c.g; g.cats = mix(c, 'potato', C.NYE, C.ANY, total(c)); g.i = -1; g.lost = null; ready(c); },
+  start(c) { const g = c.g; g.cats = mix(c, 'potato', C.NYE, C.ANY, total(c)); g.i = -1; g.lost = null; c.soon(g.cats); ready(c); },
   wait() { return null; },
   shift(g, ms) { ['boom', 't', 't0'].forEach(k => { if (g[k]) g[k] += ms; }); },
   dropped(c, id) { const g = c.g; if (c.phase === 'hot' && g.at === id) { const to = after(c, id); if (to) pass(c, to, null); } },
