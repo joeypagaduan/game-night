@@ -1,7 +1,9 @@
 // Drawings are lists of strokes on a 400 x 300 page: { c: color number, w: width, p: [x, y, x, y, ...] }
 export const INK = ['#1b1e3c', '#e8413c', '#ff9f1c', '#ffd23f', '#2fae5f', '#2a7de1', '#8d5bd6', '#8a5a3c', '#ffffff'];
+/** Only strokes that can be drawn, whatever a phone sent. */
+const drawable = a => Array.isArray(a) ? a.filter(s => s && Array.isArray(s.p) && s.p.length > 1).slice(0, 4500) : [];
 export const drawing = (strokes, cls) => '<svg class="drawing ' + (cls || '') + '" viewBox="0 0 400 300" role="img" aria-label="Drawing"><rect width="400" height="300" fill="#fff"/>' +
-  (strokes || []).map((s, i, all) => '<polyline' + (cls === 'self' ? ' pathLength="1" style="--d:' + (0.5 + 2 * i / all.length).toFixed(2) + 's;--l:' + Math.max(0.15, 2 / all.length).toFixed(2) + 's"' : '') + ' fill="none" stroke-linecap="round" stroke-linejoin="round" stroke="' + (INK[s.c] || INK[0]) + '" stroke-width="' + (+s.w || 4) + '" points="' + (s.p.length === 2 ? [...s.p, s.p[0] + 0.1, s.p[1]] : s.p).map(Number).join(' ') + '"/>').join('') + '</svg>';
+  drawable(strokes).map((s, i, all) => '<polyline' + (cls === 'self' ? ' pathLength="1" style="--d:' + (0.5 + 2 * i / all.length).toFixed(2) + 's;--l:' + Math.max(0.15, 2 / all.length).toFixed(2) + 's"' : '') + ' fill="none" stroke-linecap="round" stroke-linejoin="round" stroke="' + (INK[+s.c] || INK[0]) + '" stroke-width="' + (+s.w || 4) + '" points="' + (s.p.length === 2 ? [...s.p, s.p[0] + 0.1, s.p[1]] : s.p).map(Number).join(' ') + '"/>').join('') + '</svg>';
 
 export const padHtml = '<div class="pad"><canvas width="800" height="600"></canvas><div class="inks">' +
   INK.map((c, i) => '<button type="button" data-ink="' + i + '" style="--k:' + c + '" aria-label="' + (i === 8 ? 'Eraser' : 'Color ' + (i + 1)) + '">' + (i === 8 ? '🧽' : '') + '</button>').join('') +

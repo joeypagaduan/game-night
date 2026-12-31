@@ -16,9 +16,9 @@ export const peek = async (c, secret) => ({ room: get(c + '/room'), priv: secret
 export const setRoom = async (c, v) => put(c + '/room', v);
 export const setPriv = async (c, p, v) => put(c + '/priv/' + p, v);
 export const watchPriv = (c, cb) => watch(c + '/priv/' + me, () => get(c + '/priv/' + me), cb);
-export const watchPlayers = (c, cb) => watch(c + '/players/', () => Object.keys(localStorage).filter(k => k.startsWith(T + c + '/players/')).sort().map(k => ({ id: k.split('/').pop(), ...JSON.parse(localStorage.getItem(k)) })), cb);
+export const watchPlayers = (c, cb) => watch(c + '/players/', () => Object.keys(localStorage).filter(k => k.startsWith(T + c + '/players/')).sort().map(k => ({ ...JSON.parse(localStorage.getItem(k)), id: k.split('/').pop() })), cb);
 export const setMe = async (c, part) => put(c + '/players/' + me, { ...(get(c + '/players/' + me) || {}), ...part });
-export const getMe = async c => { const v = get(c + '/players/' + me); return v && { id: me, ...v }; };
+export const getMe = async c => { const v = get(c + '/players/' + me); return v && { ...v, id: me }; };
 export const removePlayer = async (c, p) => put(c + '/players/' + p, null);
 export async function saveCapsule(v) { const id = 'DEMOCAPSULE' + 'ABCDEFGH'[Math.floor(Math.random() * 8)]; put('cap/' + id, v); return id; }
 export const getCapsule = async id => get('cap/' + id);

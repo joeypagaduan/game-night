@@ -1,5 +1,5 @@
 // Which screen to show: nothing = home, #/tv = the TV, #/CODE = a phone joining, #/capsule/ID = saved predictions. Add ?demo to stay offline.
-import { esc, toast } from './util.js';
+import { esc, defang, toast } from './util.js';
 const app = document.getElementById('app'), DEMO = new URLSearchParams(location.search).has('demo');
 let stop = null;
 const page = h => '<main class="phone"><div class="body">' + h + '</div></main>';
@@ -24,6 +24,7 @@ function home() {
   const f = app.querySelector('form'); f.onsubmit = e => { e.preventDefault(); const c = f.c.value.trim().toUpperCase(); if (c.length === 4) location.hash = '#/' + c; else toast('Codes have 4 letters.'); };
 }
 function capsule(v) {
+  v = defang(v);
   if (!v) { app.innerHTML = page('<h1>Nothing here</h1><p>Check that the link was copied in full.</p>'); return; }
   const d = new Date(v.at), open = new Date(d.getFullYear() + (d.getMonth() > 5 ? 1 : 0), 11, 31), show = () => {
     app.innerHTML = page('<h1>Our predictions</h1><p class="hint">Sealed ' + d.toLocaleDateString(undefined, { dateStyle: 'long' }) + '</p>' + v.list.map(x => '<div class="clue"><small>' + esc(x.name) + ' · ' + esc(x.about) + '</small><br>“' + esc(x.t) + '”<br><small>👍 ' + x.yes + ' &nbsp; 👎 ' + x.no + '</small></div>').join('') + '<button class="btn alt" id="cp">Copy as text</button>');

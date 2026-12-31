@@ -1,4 +1,4 @@
-import { esc, tidy } from '../util.js';
+import { esc, nth, tidy } from '../util.js';
 import { face, waitRow, big, wait } from '../ui.js';
 import { mix } from '../content/lines.js';
 import { team, early } from './team.js';
@@ -42,7 +42,7 @@ export default {
     }
     if (c.phase === 'vote') {
       const m = now(g), ok = voters(c), x = !g.two && g.round >= rounds(c) ? 2 : 1; m.a.forEach(a => { a.v = []; a.pts = 0; });
-      ok.forEach(id => { const a = m.a[c.acts[id]]; if (a && a.by !== id) a.v.push(id); }); g.win = {}; g.sweep = false;
+      ok.forEach(id => { const a = nth(m.a, c.acts[id]); if (a && a.by !== id) a.v.push(id); }); g.win = {}; g.sweep = false;
       const all = m.a.reduce((n, a) => n + a.v.length, 0), top = Math.max(...m.a.map(a => a.v.length));
       if (g.two) m.a.forEach(a => a.v.forEach(id => { g.max++; if (a.by) { g.hits++; a.pts = 100; [id, a.by].forEach(p => { c.add(p, 50); g.win[p] = 100; }); } }));
       else if (all) { g.sweep = top === all && all > 1; m.a.forEach(a => { a.pts = (Math.round(30 * a.v.length / all) * 10 + (g.sweep && a.v.length ? 100 : 0)) * x; if (a.by && a.pts) { c.add(a.by, a.pts); if (a.v.length === top) g.win[a.by] = a.pts; } }); }

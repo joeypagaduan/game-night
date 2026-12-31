@@ -9,7 +9,7 @@ service cloud.firestore {
     function keeper(code) { return signedIn() && exists(/databases/$(database)/documents/parties/$(code)/keepers/$(request.auth.uid)); }
 
     match /parties/{code} {
-      allow read: if signedIn();
+      allow get: if signedIn(); // with the code; parties can't be listed
       // a new party: you're its owner, and it can't already exist (a taken code is an update, which needs a keeper)
       allow create: if signedIn() && code.size() == 5 && request.resource.data.owner == request.auth.uid
         && request.resource.data.keys().hasAll(['title', 'players', 'games']);
@@ -25,7 +25,7 @@ service cloud.firestore {
           && request.resource.data.k is string && request.resource.data.k.size() >= 10;
       }
       match /keepers/{uid} {
-        allow read: if signedIn();
+        allow read: if signedIn() && uid == request.auth.uid; // these hold the party's key
         // you can add only yourself, and only with the party's key
         allow create, update: if signedIn() && uid == request.auth.uid
           && request.resource.data.k == getAfter(/databases/$(database)/documents/parties/$(code)/secret/key).data.k;

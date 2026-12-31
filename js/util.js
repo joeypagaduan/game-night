@@ -48,3 +48,19 @@ export function close(a, b) {
 }
 /** Tidies typed answers so the real one doesn't stand out: first letter capital, no full stop at the end. */
 export const tidy = (s, n) => { s = String(s || '').replace(/\s+/g, ' ').trim().slice(0, n || 70).replace(/\.+$/, ''); return s.charAt(0).toUpperCase() + s.slice(1); };
+
+/* ----- never trust what arrives from someone else's device ----- */
+const KINDS = { name: 'string', emoji: 'string', hb: 'number', hidden: 'boolean', act: 'object', cmd: 'object' }, TRAPS = new Set(['__proto__', 'constructor', 'toString', 'valueOf']);
+/** A phone's document, as the TV sees it. The id is always the document's own: a phone can't claim to be someone else. Anything malformed is left out. */
+export function unpack(id, d) {
+  const o = {};
+  for (const k of Object.keys(KINDS)) {
+    if (typeof d[k] !== 'string' || d[k].length > 300000) continue;
+    try { const v = JSON.parse(d[k], (key, x) => TRAPS.has(key) ? undefined : x); if (v !== null && typeof v === KINDS[k]) o[k] = v; } catch (e) {} // not JSON: ignore it
+  }
+  o.id = id; return o;
+}
+/** Item i of a list, if i really is a position in it. */
+export const nth = (list, i) => Number.isInteger(i) ? list[i] : undefined;
+/** What a room or a saved link sends, with the characters that could start or break out of a tag swapped for lookalikes. */
+export const defang = v => typeof v === 'string' ? v.replace(/</g, '‹').replace(/"/g, '”') : Array.isArray(v) ? v.map(defang) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [defang(k), defang(x)])) : v;

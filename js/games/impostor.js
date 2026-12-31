@@ -1,4 +1,4 @@
-import { esc } from '../util.js';
+import { esc, nth } from '../util.js';
 import { face, waitRow, big, wait } from '../ui.js';
 import { team, early } from './team.js';
 import { TOPICS } from '../content/impostor.js';
@@ -39,7 +39,7 @@ export default {
       if (!g.caught) { give(c, g.imp, 200); return unmask(c); }
       const T = TOPICS.find(t => t.q === g.topic); g.opts = c.shuffle([g.word, ...c.shuffle(T.w.filter(w => w !== g.word)).slice(0, 7)]); return c.go('guess', 30);
     }
-    if (c.phase === 'guess') { g.said = g.opts[c.acts[g.imp]] || ''; g.stole = g.said === g.word; if (g.stole) give(c, g.imp, 100); unmask(c); }
+    if (c.phase === 'guess') { g.said = nth(g.opts, c.acts[g.imp]) || ''; g.stole = g.said === g.word; if (g.stole) give(c, g.imp, 100); unmask(c); }
   },
   view(c) {
     const g = c.g, ph = c.phase, pub = { topic: g.topic, two: g.two, turn: ph === 'clue' ? g.turns[g.t] : null, imp: ph === 'guess' || ph === 'unmask' ? g.imp : null, opts: ph === 'guess' ? g.opts : null }, priv = {};

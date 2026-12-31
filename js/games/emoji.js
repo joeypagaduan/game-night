@@ -1,4 +1,4 @@
-import { esc, same, close, norm } from '../util.js';
+import { esc, nth, same, close, norm } from '../util.js';
 import { face, big, wait } from '../ui.js';
 import { team, early } from './team.js';
 import * as C from '../content/emoji.js';
@@ -23,7 +23,7 @@ export default {
   dropped(c, id) { const g = c.g; if (!c.S.players[id] && id === g.by && c.phase !== 'told') return round(c); if (c.phase === 'live' && guessers(c).length && guessers(c).every(x => g.got.includes(x))) done(c); },
   next(c) {
     const g = c.g; if (c.phase === 'told') return round(c); if (c.phase === 'live') return done(c);
-    g.x = g.three[c.acts[g.by]] || g.three[0]; c.go('live', 75);
+    g.x = nth(g.three, c.acts[g.by]) || g.three[0]; c.go('live', 75);
   },
   tick(c) { const g = c.g; if (c.phase === 'live' && !g.half && c.S.endsAt - c.clock() < c.S.dur / 2) { g.half = true; c.dirty = true; } }, // halfway: show the first letters
   input(c, pid, v) {

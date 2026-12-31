@@ -201,7 +201,7 @@ export class Engine {
     if (!tv && m.do === 'nvm') { if (S.ask && S.ask.pid === pid) { S.ask = null; this.unfreeze('ask'); } return; }
     if (!boss && (S.why.menu || S.why.ask) && m.do !== 'custom') return; // the host is busy deciding something
     if (!tv && S.mid) return;
-    if (m.do === 'start' && (!S.plan || (this.nextUp() || {}).g === m.game) && S.phase === 'lobby' && (boss || this.opt('pick', 'all') === 'all') && !S.game && this.games[m.game] && this.ids().length >= 2) this.startGame(m.game);
+    if (m.do === 'start' && (!S.plan || (this.nextUp() || {}).g === m.game) && S.phase === 'lobby' && (boss || this.opt('pick', 'all') === 'all') && !S.game && Object.hasOwn(this.games, m.game) && this.ids().length >= 2) this.startGame(m.game);
     else if (m.do === 'go' && S.k === m.k) this.advance('skip');
     else if (boss && m.do === 'skip' && S.k === m.k) { this.unfreeze('pause'); if (!S.frozen) this.advance('skip'); }
     else if (m.do === 'end' && S.game) { if (boss) this.endGame('The host ended the game.'); else this.askTv({ do: 'end', pid }); }

@@ -1,5 +1,5 @@
 // Buzz In!: a board of topics. First to buzz answers; typing it in is worth double, and a wrong answer costs points.
-import { esc, norm, lev } from '../util.js';
+import { esc, nth, norm, lev } from '../util.js';
 import { face, scoreRow, big, wait } from '../ui.js';
 import { TOPICS } from '../content/quiz.js';
 import { draft } from './draft.js';
@@ -104,7 +104,7 @@ export default {
     if (!c.S.players[g.by]) return wrong(c); // they left: the others get their chance
     if (why === 'skip' && a === undefined) return solve(c, null); // the host moved on: nobody loses points
     if (c.phase === 'mode') return a === 'type' ? c.go('type', 25) : c.go('mc', 14);
-    g.typed = c.phase === 'type'; const said = g.typed ? String(a || '').trim().slice(0, 60) : g.opts[a] || '';
+    g.typed = c.phase === 'type'; const said = g.typed ? String(a || '').trim().slice(0, 60) : nth(g.opts, a) || '';
     if (!(g.typed ? right(said, g.x) : said === g.x.a)) { if (!g.typed) g.opts = g.opts.filter(o => o !== said); else g.opts = g.opts.filter(o => o === g.x.a || plain(o) !== plain(said)); return wrong(c, said); }
     g.said = said; g.gain = g.val * (g.typed ? 2 : 1); c.add(g.by, g.gain); g.chooser = g.by; solve(c, g.by);
   },

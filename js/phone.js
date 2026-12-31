@@ -1,6 +1,6 @@
 // A phone: joins a room, shows whatever this player needs right now, sends what they do.
 import { GAMES } from './games/index.js';
-import { esc, toast, keepAwake, capsuleLink, isFull, canFull, goFull } from './util.js';
+import { esc, defang, toast, keepAwake, capsuleLink, isFull, canFull, goFull } from './util.js';
 import { wait, speed } from './ui.js';
 import { medal, trophy, PLACE } from './awards.js';
 import { OPTS } from './options.js';
@@ -34,10 +34,11 @@ export async function start(app, fb, code) {
   /* Updates normally arrive by themselves. If they go quiet, or the time is up and nothing changed, go and look: some phones, iPhones above all, can sit on an update until the next one comes. */
   let got = Date.now(), looking = false, slowTill = 0;
   function take(r) { // from either route; older news never replaces newer
+    r = defang(r);
     if (r && r.v && room && room.v && r.v < room.v) return false; const same = !!(r && room && r.v && r.v === room.v); if (same) return false;
     gone = r === null; const first = !room; room = r; heard = Date.now(); const n = r && r.note; if (n && n.id !== noteId) { noteId = n.id; if (!first) { note = n; noteT = Date.now() + 6000; menu = false; } } if (r && !n) note = null; paint(); return true;
   }
-  const lacks = () => !!(room && room.need && room.need.includes(id) && !(priv && priv.k === room.k)), takePriv = v => { if (v && priv && v.k < priv.k) return; priv = v; if (room) paint(); };
+  const lacks = () => !!(room && room.need && room.need.includes(id) && !(priv && priv.k === room.k)), takePriv = v => { v = defang(v); if (v && priv && v.k < priv.k) return; priv = v; if (room) paint(); };
   async function look() {
     if (looking || gone || document.visibilityState === 'hidden' || !fb.peek) return; looking = true;
     try { const x = await fb.peek(code, lacks()); got = Date.now(); if (x.priv) takePriv(x.priv); if (x.room && take(x.room)) { slowTill = Date.now() + 600000; if (lacks()) got = 0; } } catch (e) { got = Date.now(); console.warn('peek', e); } looking = false;

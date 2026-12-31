@@ -4,6 +4,7 @@
 //   rooms/{code}/priv/{uid}    private prompts and clues for one phone, written by the TV
 //   capsules/{id}              saved predictions
 import { FB_VERSION, firebaseConfig } from './config.js';
+import { unpack } from './util.js';
 const base = 'https://www.gstatic.com/firebasejs/' + FB_VERSION + '/';
 const [{ initializeApp }, { getAuth, signInAnonymously, onAuthStateChanged }, F] = await Promise.all(
   ['app', 'auth', 'firestore'].map(m => import(base + 'firebase-' + m + '.js')));
@@ -36,7 +37,6 @@ export const watchPriv = (code, cb, err) => F.onSnapshot(sub(code, 'priv', uid()
 /** The TV's view of every phone: [{ id, name, emoji, act, cmd }] */
 export const watchPlayers = (code, cb, err) => F.onSnapshot(F.collection(db, 'rooms', code, 'players'),
   s => cb(s.docs.map(d => unpack(d.id, d.data()))), err);
-const unpack = (id, d) => { const o = { id }; for (const k in d) o[k] = JSON.parse(d[k]); return o; };
 // A second route for phones, in case the live connection stalls: ordinary web requests for the same documents.
 const REST = 'https://firestore.googleapis.com/v1/projects/' + firebaseConfig.projectId + '/databases/(default)/documents/rooms/';
 const ask = async (path, o = {}) => { const c = new AbortController(), t = setTimeout(() => c.abort(), 6000); try { return await fetch(REST + path, { cache: 'no-store', signal: c.signal, ...o, headers: { Authorization: 'Bearer ' + await auth.currentUser.getIdToken(), ...(o.body ? { 'Content-Type': 'application/json' } : {}) } }); } finally { clearTimeout(t); } };

@@ -1,4 +1,4 @@
-import { esc, close, same, tidy, norm } from '../util.js';
+import { esc, nth, close, same, tidy, norm } from '../util.js';
 import { face, waitRow, big, wait } from '../ui.js';
 import { drawing, padHtml, bindPad, clean } from '../draw.js';
 import * as C from '../content/doodle.js';
@@ -50,7 +50,7 @@ export default {
       return c.go('fav', 40);
     }
     if (c.phase === 'fav') {
-      g.gallery.forEach(x => { x.v = 0; }); Object.keys(c.acts).forEach(id => { const x = g.gallery[c.acts[id]]; if (x && x.by !== id) { x.v++; c.add(x.by, 100); } }); g.win = {};
+      g.gallery.forEach(x => { x.v = 0; }); Object.keys(c.acts).forEach(id => { const x = nth(g.gallery, c.acts[id]); if (x && x.by !== id) { x.v++; c.add(x.by, 100); } }); g.win = {};
       const m = Math.max(...g.gallery.map(x => x.v)); g.best = m ? g.gallery.filter(x => x.v === m).slice(0, 3) : []; g.best.forEach(x => { g.win[x.by] = x.v * 100; }); c.sfx('yay'); return c.go('best', 7);
     }
     this.after(c);

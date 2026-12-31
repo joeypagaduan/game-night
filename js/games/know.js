@@ -1,4 +1,4 @@
-import { esc, same, tidy } from '../util.js';
+import { esc, nth, same, tidy } from '../util.js';
 import { face, waitRow, big, wait } from '../ui.js';
 import * as C from '../content/know.js';
 const L = 'ABCDEFGHIJ';
@@ -48,7 +48,7 @@ export default {
     }
     if (c.phase === 'vote') {
       g.opts.forEach(o => { o.v = []; });
-      Object.keys(c.acts).forEach(id => { const o = g.opts[c.acts[id]]; if (!o || id === g.hot || o.by.includes(id) || g.knew.includes(id)) return; o.v.push(id); if (o.real) { c.add(id, 100); g.win[id] = 100; c.add(g.hot, 25); } else o.by.forEach(b => c.add(b, 50)); });
+      Object.keys(c.acts).forEach(id => { const o = nth(g.opts, c.acts[id]); if (!o || id === g.hot || o.by.includes(id) || g.knew.includes(id)) return; o.v.push(id); if (o.real) { c.add(id, 100); g.win[id] = 100; c.add(g.hot, 25); } else o.by.forEach(b => c.add(b, 50)); });
       c.sfx('reveal', !Object.keys(g.win).length); return c.go('reveal', 6 + g.opts.length * 0.6);
     }
     round(c);
